@@ -133,3 +133,7 @@ button { cursor: pointer; color: inherit; }
 .placebox { background: var(--surface); border-radius: 14px; padding: 12px; }
 
 .st.taxi { background: #4EA8FF; border-color: #4EA8FF; color: var(--bg); }
+.flags { display: flex; justify-content: flex-end; gap: 8px; }
+.flag { width: 44px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 20px; line-height: 1; }
+.flag.on { border: 2px solid var(--green); }
+.flagbtn { font-size: 20px; }

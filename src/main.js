@@ -3,6 +3,7 @@ import './style.css';
 import L from 'leaflet';
 import { openStore } from './store.js';
 import { VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES } from './config.js';
+import { tr, trStatus, trDrink, LANG, LANGS, setLang } from './i18n.js';
 
 // ---------- Constantes ----------
 const COLORS = [
@@ -13,7 +14,7 @@ const COLORS = [
 const HELP = 'SOS';
 const BAR = 'Au bar';
 const STATUSES = ['Je suis plein', "J'ai faim", 'Fatigué', BAR, 'Toilettes', 'Batterie faible', 'Je rentre', HELP];
-const PLACES = [['taxi', 'Dépose taxi', 'T'], ['parking', 'Parking', 'P']];
+const PLACES = [['taxi', tr('place_taxi'), 'T'], ['parking', tr('place_parking'), 'P']];
 const HOT_TTL_MIN = 30;
 const BEERS = ['Petite bière', 'Grande bière'];
 const SOFTS = ['Coca', 'Fanta', 'Sprite', 'Eau plate', 'Eau pétillante', 'Red Bull'];
@@ -26,13 +27,13 @@ function drinkCat(d) {
   return 'Alcools';
 }
 const RANK = [
-  { lab: 'Prochain', css: 'var(--green)', hex: '#3DDC84' },
-  { lab: 'Ensuite', css: 'var(--yellow)', hex: '#FFD23F' },
-  { lab: 'Dernière chance', css: 'var(--red)', hex: '#FF5A5F' }
+  { lab: tr('rank0'), css: 'var(--green)', hex: '#3DDC84' },
+  { lab: tr('rank1'), css: 'var(--yellow)', hex: '#FFD23F' },
+  { lab: tr('rank2'), css: 'var(--red)', hex: '#FF5A5F' }
 ];
-const LATER = { lab: 'Plus tard', css: 'var(--muted)', hex: '#8A8DA3' };
+const LATER = { lab: tr('later'), css: 'var(--muted)', hex: '#8A8DA3' };
 const rk = (i) => RANK[i] || LATER;
-const ANSWERS = [['go', "J'y serai", 'g'], ['late', 'En retard', 'y'], ['no', 'Je passe', 'r']];
+const ANSWERS = [['go', tr('ans_go'), 'g'], ['late', tr('ans_late'), 'y'], ['no', tr('ans_no'), 'r']];
 const MIN = 60 * 1000;
 
 // ---------- Outils ----------
@@ -44,16 +45,16 @@ const hhmm = (t) => { const d = new Date(t); return pad(d.getHours()) + ':' + pa
 const rid = (n = 12) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 function until(t) {
   const ms = t - now();
-  if (ms <= 0) return "C'est l'heure !";
+  if (ms <= 0) return tr('time_now');
   const m = Math.floor(ms / MIN);
-  if (m < 1) return "dans moins d'1 min";
-  if (m < 60) return 'dans ' + m + ' min';
-  return 'dans ' + Math.floor(m / 60) + ' h ' + pad(m % 60);
+  if (m < 1) return tr('in_lt1');
+  if (m < 60) return tr('in_min', { m });
+  return tr('in_h', { h: Math.floor(m / 60), m: pad(m % 60) });
 }
 function ago(t) {
   if (!t) return '?';
   const m = Math.floor((now() - t) / MIN);
-  if (m < 1) return 'maintenant';
+  if (m < 1) return tr('now_short');
   if (m < 60) return m + ' min';
   return Math.floor(m / 60) + ' h';
 }
@@ -120,12 +121,12 @@ function swatchesHtml(taken) {
 }
 
 function renderCreate() {
-  root.innerHTML = `<div class="join">
-    <div><h1>Friendsfinder</h1><p class="sub">Crée la session de ton groupe, puis partage le lien d'invitation.</p></div>
-    <div class="field"><label for="f-name">Nom de la session</label><input id="f-name" maxlength="30" value="${esc(S.form.name)}"></div>
-    <div class="field"><label for="f-pseudo">Ton pseudo</label><input id="f-pseudo" maxlength="20" placeholder="Ex. : Eric" value="${esc(S.form.pseudo)}"></div>
-    <div class="field"><span class="lab">Ta pastille de couleur</span><div class="swatches" id="sw">${swatchesHtml([])}</div></div>
-    <button class="btn" data-act="create" style="margin-top:auto">Créer la session</button>
+  root.innerHTML = `<div class="join">${flagsHtml()}
+    <div><h1>Friendsfinder</h1><p class="sub">${tr('create_sub')}</p></div>
+    <div class="field"><label for="f-name">${tr('session_name')}</label><input id="f-name" maxlength="30" value="${esc(S.form.name)}"></div>
+    <div class="field"><label for="f-pseudo">${tr('your_nick')}</label><input id="f-pseudo" maxlength="20" placeholder="${tr('ex', { n: 'Eric' })}" value="${esc(S.form.pseudo)}"></div>
+    <div class="field"><span class="lab">${tr('your_color')}</span><div class="swatches" id="sw">${swatchesHtml([])}</div></div>
+    <button class="btn" data-act="create" style="margin-top:auto">${tr('create_btn')}</button>
     <p class="err hidden" id="f-err"></p>
   </div>`;
 }
@@ -135,15 +136,19 @@ function renderJoin() {
   const taken = Object.entries(S.members).filter(([id]) => id !== S.uid).map(([, m]) => m.color);
   if (taken.includes(S.form.color)) S.form.color = null;
   const n = Object.keys(S.members).length;
-  root.innerHTML = `<div class="join">
-    <div style="margin-top:24px"><p class="sub">${info.byName ? esc(info.byName) + " t'invite dans la session" : 'Invitation à la session'}</p>
-    <h1 style="margin-top:4px">${esc(info.name || '...')}</h1><p class="sub">${n} ami${n > 1 ? 's' : ''} déjà connecté${n > 1 ? 's' : ''}</p></div>
-    <div class="field"><label for="f-pseudo">Ton pseudo</label><input id="f-pseudo" maxlength="20" placeholder="Ex. : Tom" value="${esc(S.form.pseudo)}"></div>
-    <div class="field"><span class="lab">Ta pastille de couleur</span><div class="swatches" id="sw">${swatchesHtml(taken)}</div></div>
-    <p class="note" style="margin-top:auto">Ta position n'est partagée qu'avec cette session, et seulement quand l'appli est ouverte.</p>
-    <button class="btn" data-act="join">Rejoindre</button>
+  root.innerHTML = `<div class="join">${flagsHtml()}
+    <div style="margin-top:8px"><p class="sub">${info.byName ? tr('invites_you', { n: esc(info.byName) }) : tr('invitation')}</p>
+    <h1 style="margin-top:4px">${esc(info.name || '...')}</h1><p class="sub">${tr('n_connected', n)}</p></div>
+    <div class="field"><label for="f-pseudo">${tr('your_nick')}</label><input id="f-pseudo" maxlength="20" placeholder="${tr('ex', { n: 'Tom' })}" value="${esc(S.form.pseudo)}"></div>
+    <div class="field"><span class="lab">${tr('your_color')}</span><div class="swatches" id="sw">${swatchesHtml(taken)}</div></div>
+    <p class="note" style="margin-top:auto">${tr('privacy_note')}</p>
+    <button class="btn" data-act="join">${tr('join_btn')}</button>
     <p class="err hidden" id="f-err"></p>
   </div>`;
+}
+
+function flagsHtml() {
+  return `<div class="flags">${LANGS.map(([code, flag, name]) => `<button class="flag ${code === LANG ? 'on' : ''}" data-act="lang" data-v="${code}" aria-label="${name}">${flag}</button>`).join('')}</div>`;
 }
 
 function formError(msg) {
@@ -159,9 +164,9 @@ function readForm() {
 
 async function doCreate() {
   readForm();
-  if (!S.form.name) return formError('Donne un nom à la session.');
-  if (!S.form.pseudo) return formError('Choisis un pseudo.');
-  if (!S.form.color) return formError('Choisis une couleur.');
+  if (!S.form.name) return formError(tr('err_name'));
+  if (!S.form.pseudo) return formError(tr('err_nick'));
+  if (!S.form.color) return formError(tr('err_color'));
   S.sid = rid(12);
   history.replaceState(null, '', sessionUrl(S.sid));
   try { S.store = await openStore(S.sid); } catch (e) { return formError(e.message); }
@@ -176,8 +181,8 @@ async function doCreate() {
 
 function doJoin() {
   readForm();
-  if (!S.form.pseudo) return formError('Choisis un pseudo.');
-  if (!S.form.color) return formError('Choisis une couleur.');
+  if (!S.form.pseudo) return formError(tr('err_nick'));
+  if (!S.form.color) return formError(tr('err_color'));
   saveMe();
   startApp();
 }
@@ -214,11 +219,11 @@ function detectMembers(prev, docs) {
     if (id === S.uid) continue;
     const p = prev[id] || {};
     if (m.hotAt && fresh(m.hotAt) && m.hotAt !== p.hotAt) {
-      toast(`${m.pseudo} : le set est top ici !`, { color: m.color, btn: 'Voir', onBtn: () => focusHot(id) });
+      toast(tr('t_hot', { n: m.pseudo }), { color: m.color, btn: tr('see'), onBtn: () => focusHot(id) });
     }
     if (m.status && fresh(m.statusAt) && m.statusAt !== p.statusAt) {
       if (m.status !== BAR && m.status !== HELP && m.status) {
-        toast(`${m.pseudo} : ${m.status}`, { color: m.color });
+        toast(`${m.pseudo} : ${trStatus(m.status)}`, { color: m.color });
       }
     }
   }
@@ -227,7 +232,7 @@ function detectMembers(prev, docs) {
 function detectRdvs(prev, docs) {
   for (const [id, r] of Object.entries(docs)) {
     if (!prev[id] && r.by !== S.uid && fresh(r.createdAt)) {
-      toast(`${r.byName} propose un RDV à ${hhmm(r.at)}`, { color: r.byColor, btn: 'Répondre', onBtn: () => openSheet({ type: 'rdv', id }) });
+      toast(tr('t_rdv', { n: r.byName, h: hhmm(r.at) }), { color: r.byColor, btn: tr('reply'), onBtn: () => openSheet({ type: 'rdv', id }) });
     }
   }
 }
@@ -239,34 +244,34 @@ function detectMeta(prev, docs) {
     if ((lsGet(key) || 0) < ping.at) {
       lsSet(key, ping.at);
       sendPositionNow();
-      toast(`${ping.byName} demande où vous êtes : ta position est envoyée`, { color: ping.byColor });
+      toast(tr('t_ping', { n: ping.byName }), { color: ping.byColor });
     }
   }
   const sos = docs.sos, ps = prev.sos || {};
   if (sos && sos.by !== S.uid && fresh(sos.at)) {
     if (sos.at !== ps.at && !sos.ended) {
-      toast(`SOS de ${sos.byName} !`, { color: sos.byColor, urgent: true });
+      toast(tr('t_sos', { n: sos.byName }), { color: sos.byColor, urgent: true });
       openSheet({ type: 'sos' });
     }
     if (sos.ended && !ps.ended && ps.at === sos.at) {
-      toast(`${sos.byName} va bien : SOS terminé`, { color: sos.byColor });
+      toast(tr('t_sos_end', { n: sos.byName }), { color: sos.byColor });
     }
   }
   if (sos && sos.by === S.uid && sos.at === ps.at && !sos.ended) {
     for (const [uid, r] of Object.entries(sos.replies || {})) {
       const pr = (ps.replies || {})[uid];
       if (uid !== S.uid && r && (!pr || pr.r !== r.r)) {
-        toast(r.r === 'come' ? `${r.pseudo} arrive !` : `${r.pseudo} ne sait pas venir`, { color: r.color, urgent: r.r === 'come' });
+        toast(r.r === 'come' ? tr('t_sos_come', { n: r.pseudo }) : tr('t_sos_cant', { n: r.pseudo }), { color: r.color, urgent: r.r === 'come' });
       }
     }
   }
   const t = docs.tournee, pt = prev.tournee || {};
   if (t && t.by !== S.uid) {
     if (fresh(t.openedAt) && t.openedAt !== pt.openedAt && !t.closed) {
-      toast(`${t.byName} va au bar`, { color: t.byColor, btn: 'Ma boisson', onBtn: () => openSheet({ type: 'tournee' }), sticky: true });
+      toast(tr('t_bar', { n: t.byName }), { color: t.byColor, btn: tr('my_drink'), onBtn: () => openSheet({ type: 'tournee' }), sticky: true });
     }
     if (t.closed && !pt.closed && pt.openedAt === t.openedAt && fresh(t.closedAt)) {
-      toast(t.cancelled ? `${t.byName} a annulé la tournée` : `${t.byName} arrive avec la commande ! On se retrouve : ${meetInfo(t).text}`, { color: t.byColor, btn: t.cancelled ? null : 'Voir', onBtn: () => openSheet({ type: 'tournee' }) });
+      toast(t.cancelled ? tr('t_tour_cancel', { n: t.byName }) : tr('t_tour_coming', { n: t.byName, m: meetInfo(t).text }), { color: t.byColor, btn: t.cancelled ? null : tr('see'), onBtn: () => openSheet({ type: 'tournee' }) });
     }
   }
 }
@@ -278,8 +283,9 @@ function startApp() {
     <div class="top">
       <div style="min-width:0"><div class="title">Friendsfinder</div><button class="meta linkbtn" id="top-meta" data-act="members"></button></div>
       <div style="display:flex;gap:8px;align-items:center">
-        <button class="iconbtn" data-act="invite" aria-label="Inviter des amis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/></svg></button>
-        <div class="clock"><span>Maintenant</span><b id="clock"></b></div>
+        <button class="iconbtn flagbtn" data-act="langsheet" aria-label="${tr('lang_aria')}">${(LANGS.find((x) => x[0] === LANG) || LANGS[0])[1]}</button>
+        <button class="iconbtn" data-act="invite" aria-label="${tr('invite_aria')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/></svg></button>
+        <div class="clock"><span>${tr('now_label')}</span><b id="clock"></b></div>
       </div>
     </div>
     <div class="tiles" id="tiles"></div>
@@ -287,13 +293,13 @@ function startApp() {
     <div id="tbanner"></div>
     <div class="mapwrap">
       <div id="map"></div>
-      <div class="mapbanner hidden" id="banner">Touche la carte pour placer le pin</div>
+      <div class="mapbanner hidden" id="banner">${tr('banner_pin')}</div>
       <div class="netstate" id="net"></div>
-      <button class="iconbtn mapbtn" data-act="center" aria-label="Me centrer sur la carte"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+      <button class="iconbtn mapbtn" data-act="center" aria-label="${tr('center_aria')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
     </div>
     <div class="actions">
-      <button class="btn" data-act="ping">Où êtes-vous ?</button>
-      <button class="btn ghost" data-act="newrdv">+ Poser un RDV</button>
+      <button class="btn" data-act="ping">${tr('where_btn')}</button>
+      <button class="btn ghost" data-act="newrdv">${tr('new_rdv_btn')}</button>
     </div>
     <div class="statuses" id="statuses"></div>
   </div>
@@ -323,7 +329,7 @@ function renderTop() {
   const online = ms.filter((m) => m.posAt && m.posAt > now() - 10 * MIN).length;
   const name = (S.meta.info && S.meta.info.name) || '';
   const el = $('#top-meta');
-  if (el) el.textContent = `${name ? name + ' · ' : ''}${ms.length} ami${ms.length > 1 ? 's' : ''} · ${online} en ligne`;
+  if (el) el.textContent = `${name ? name + ' · ' : ''}${tr('top_meta', ms.length, online)}`;
   const c = $('#clock'); if (c) c.textContent = hhmm(now());
 }
 
@@ -333,18 +339,18 @@ function renderTiles() {
   let html = '';
   for (let i = 0; i < RULES.shownRdv; i++) {
     const r = list[i];
-    if (!r) { html += `<button class="tile empty" data-act="newrdv">Poser un RDV</button>`; continue; }
+    if (!r) { html += `<button class="tile empty" data-act="newrdv">${tr('tile_empty')}</button>`; continue; }
     const answers = Object.values(r.responses || {});
     const go = answers.filter((a) => a === 'go').length, late = answers.filter((a) => a === 'late').length;
     const isNow = r.at <= now();
     html += `<button class="tile ${isNow ? 'now' : ''}" style="--c:${rk(i).css}" data-act="rdv" data-id="${r.id}">
       <span class="lab">${rk(i).lab}</span><span class="h">${hhmm(r.at)}</span>
       <span class="left" data-until="${r.at}">${until(r.at)}</span>
-      <span class="s">${esc(r.repere || 'Pin ' + (i + 1))}</span>
-      <span class="s">${go} vien${go > 1 ? 'nent' : 't'}${late ? ' · ' + late + ' en retard' : ''}</span></button>`;
+      <span class="s">${esc(r.repere || tr('pin_n', { n: i + 1 }))}</span>
+      <span class="s">${tr('coming_n', go)}${late ? ' · ' + tr('late_n', { n: late }) : ''}</span></button>`;
   }
   const more = list.length - RULES.shownRdv;
-  if (more > 0) html += `<button class="more" data-act="rdvlist">+ ${more} autre${more > 1 ? 's' : ''} RDV plus tard · voir tous les RDV</button>`;
+  if (more > 0) html += `<button class="more" data-act="rdvlist">${tr('more_rdv', more)}</button>`;
   el.innerHTML = html;
 }
 
@@ -352,11 +358,11 @@ function renderStatuses() {
   const el = $('#statuses'); if (!el) return;
   const mine = S.members[S.uid] || {};
   const active = mine.status && mine.statusAt > now() - RULES.statusTtlMin * MIN ? mine.status : null;
-  const st = (s) => `<button class="st ${s === HELP ? 'urgent' : ''} ${active === s ? 'on' : ''}" data-act="status" data-v="${esc(s)}">${esc(s)}</button>`;
+  const st = (s) => `<button class="st ${s === HELP ? 'urgent' : ''} ${active === s ? 'on' : ''}" data-act="status" data-v="${esc(s)}">${esc(trStatus(s))}</button>`;
   const hotOn = mine.hotAt && mine.hotAt > now() - HOT_TTL_MIN * MIN;
-  el.innerHTML = `<button class="st hot ${hotOn ? 'on' : ''}" data-act="hot">Set top ici</button>`
+  el.innerHTML = `<button class="st hot ${hotOn ? 'on' : ''}" data-act="hot">${tr('hot_btn')}</button>`
     + STATUSES.filter((s) => s !== HELP).map(st).join('')
-    + `<button class="st taxi" data-act="places">Taxi / Parking</button>`
+    + `<button class="st taxi" data-act="places">${tr('taxi_btn')}</button>`
     + st(HELP);
 }
 
@@ -364,8 +370,8 @@ function renderNet() {
   const el = $('#net'); if (!el) return;
   if (S.geoError) { el.textContent = S.geoError; el.className = 'netstate off'; el.dataset.act = 'retrygeo'; return; }
   delete el.dataset.act;
-  if (!navigator.onLine) { el.textContent = 'Hors réseau : les envois partiront au retour du réseau'; el.className = 'netstate off'; return; }
-  el.textContent = lsGet('ff:tiles') ? 'En ligne · carte hors ligne prête' : 'En ligne';
+  if (!navigator.onLine) { el.textContent = tr('offline'); el.className = 'netstate off'; return; }
+  el.textContent = lsGet('ff:tiles') ? tr('online_ready') : tr('online');
   el.className = 'netstate';
 }
 
@@ -402,7 +408,7 @@ function renderMarkers() {
     seen.add(id);
     const status = m.status && m.statusAt > now() - RULES.statusTtlMin * MIN ? m.status : '';
     const stale = !isMe && (!pos.posAt || pos.posAt < now() - 30 * MIN);
-    const label = `${isMe ? 'Moi' : esc(m.pseudo) + ' · ' + ago(pos.posAt)}${status ? ' · ' + esc(status) : ''}`;
+    const label = `${isMe ? tr('me') : esc(m.pseudo) + ' · ' + ago(pos.posAt)}${status ? ' · ' + esc(trStatus(status)) : ''}`;
     const html = `<div class="ff-friend ${isMe ? 'me' : ''} ${stale ? 'stale' : ''} ${status === HELP ? 'help' : ''}"><div class="dot" style="background:${esc(m.color)}"></div><div class="lbl">${label}</div></div>`;
     if (!S.mk[id]) S.mk[id] = L.marker([pos.lat, pos.lng], { icon: icon(html), zIndexOffset: isMe ? 1000 : 0, keyboard: false }).addTo(S.map);
     else { S.mk[id].setLatLng([pos.lat, pos.lng]); if (S.mk[id]._ffHtml !== html) S.mk[id].setIcon(icon(html)); }
@@ -417,7 +423,7 @@ function renderMarkers() {
   }
   for (const [id, m] of Object.entries(S.members)) {
     if (m.hotAt && m.hotAt > now() - HOT_TTL_MIN * MIN && m.hotLat != null) {
-      extra['hot:' + id] = { lat: m.hotLat, lng: m.hotLng, html: `<div class="ff-hot"><b>TOP</b><span>Set top ici · ${esc(id === S.uid ? 'moi' : m.pseudo)} · ${ago(m.hotAt)}</span></div>`, open: () => focusHot(id) };
+      extra['hot:' + id] = { lat: m.hotLat, lng: m.hotLng, html: `<div class="ff-hot"><b>TOP</b><span>${tr('hot_marker', { n: esc(id === S.uid ? tr('me_lc') : m.pseudo), a: ago(m.hotAt) })}</span></div>`, open: () => focusHot(id) };
     }
   }
   S.xk = S.xk || {};
@@ -455,18 +461,17 @@ function focusMember(id) {
 
 // ---------- Position ----------
 function startGeo() {
-  if (!('geolocation' in navigator)) { S.geoError = 'Position indisponible sur ce téléphone'; renderNet(); return; }
+  if (!('geolocation' in navigator)) { S.geoError = tr('geo_unavailable'); renderNet(); return; }
   navigator.geolocation.watchPosition(onPos, onGeoErr, { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
 }
 
 function onGeoErr(err) {
   if (err.code === 1) {
-    if (!S.geoError || !S.geoError.startsWith('Position refusée')) {
-      toast("Ta position est bloquée : tes amis ne te voient pas sur la carte. Autorise la localisation pour ce site dans ton navigateur (icône à gauche de l'adresse) et dans les réglages du téléphone, puis recharge la page.", { urgent: true, sticky: true });
-    }
-    S.geoError = 'Position refusée : touche ici pour réessayer';
+    if (!S.geoDenied) toast(tr('geo_blocked'), { urgent: true, sticky: true });
+    S.geoDenied = true;
+    S.geoError = tr('geo_denied');
   }
-  else if (!S.myPos) S.geoError = 'Recherche de la position...';
+  else if (!S.myPos) S.geoError = tr('geo_searching');
   renderNet();
 }
 
@@ -520,6 +525,8 @@ document.addEventListener('click', (e) => {
     case 'join': doJoin(); break;
     case 'invite': openSheet({ type: 'invite' }); break;
     case 'members': openSheet({ type: 'members' }); break;
+    case 'langsheet': openSheet({ type: 'lang' }); break;
+    case 'lang': setLang(v); location.reload(); break;
     case 'focus': closeSheet(); focusMember(v); break;
     case 'retrygeo': S.geoError = null; renderNet(); sendPositionNow(); break;
     case 'center': if (S.myPos) S.map.setView([S.myPos.lat, S.myPos.lng], 17); else S.map.setView([VENUE.lat, VENUE.lng], VENUE.zoom); break;
@@ -551,7 +558,7 @@ document.addEventListener('click', (e) => {
     case 'sosend':
       S.store.set('meta', 'sos', { ended: true, endedAt: now() });
       if (S.meta.sos) S.meta.sos.ended = true;
-      setStatus(null); closeSheet(); renderSosBanner(); toast('SOS terminé, tout le monde est prévenu'); break;
+      setStatus(null); closeSheet(); renderSosBanner(); toast(tr('sos_ended_me')); break;
     case 'showsos': { const a = sosActive(); closeSheet(); if (a) { const p = sosPos(a); if (p.lat != null) S.map.setView([p.lat, p.lng], 17); } break; }
     case 'drink': S.spirit = null; pickDrink(v); break;
     case 'dcat': S.drinkCat = v; S.spirit = null; renderSheet(); break;
@@ -569,7 +576,7 @@ document.addEventListener('click', (e) => {
       const at = now();
       S.store.set('meta', 'tournee', { closed: true, closedAt: at });
       if (S.meta.tournee) Object.assign(S.meta.tournee, { closed: true, closedAt: at });
-      closeSheet(); renderTBanner(); toast('Bien joué, tout le monde est prévenu'); break;
+      closeSheet(); renderTBanner(); toast(tr('ordered_me')); break;
     }
     case 'canceltournee': S.store.set('meta', 'tournee', { closed: true, cancelled: true, closedAt: now() }); if (S.meta.tournee) Object.assign(S.meta.tournee, { closed: true, cancelled: true }); closeSheet(); renderTBanner(); break;
     case 'share': shareInvite(); break;
@@ -581,7 +588,7 @@ document.addEventListener('click', (e) => {
 function doPing() {
   S.store.set('meta', 'ping', { by: S.uid, byName: S.me.pseudo, byColor: S.me.color, at: now() }, false);
   sendPositionNow();
-  toast('Demande envoyée : les positions arrivent dès que chacun ouvre l\'appli');
+  toast(tr('ping_sent'));
 }
 
 function doStatus(v) {
@@ -608,7 +615,7 @@ function newRdvTime() {
 }
 
 function openNewRdv() {
-  if (activeRdvs().length >= RULES.maxRdv) { toast(`Déjà ${RULES.maxRdv} RDV prévus : attends qu'un RDV soit passé ou supprime-en un`); return; }
+  if (activeRdvs().length >= RULES.maxRdv) { toast(tr('max_rdv', { n: RULES.maxRdv })); return; }
   const c = S.map.getCenter();
   S.newPin = S.myPos ? { lat: S.myPos.lat, lng: S.myPos.lng } : { lat: c.lat, lng: c.lng };
   S.delay = 30;
@@ -617,7 +624,7 @@ function openNewRdv() {
 
 function saveRdv() {
   if (!S.newPin) return;
-  if (activeRdvs().length >= RULES.maxRdv) { toast(`Déjà ${RULES.maxRdv} RDV prévus`); closeSheet(); return; }
+  if (activeRdvs().length >= RULES.maxRdv) { toast(tr('max_rdv_short', { n: RULES.maxRdv })); closeSheet(); return; }
   const rep = ($('#repere') && $('#repere').value.trim().slice(0, 60)) || '';
   const id = rid(10);
   S.store.set('rdvs', id, {
@@ -626,7 +633,7 @@ function saveRdv() {
     responses: { [S.uid]: 'go' }
   }, false);
   closeSheet();
-  toast('RDV posé à ' + hhmm(newRdvTime()));
+  toast(tr('rdv_set', { h: hhmm(newRdvTime()) }));
 }
 
 function answerRdv(id, v) {
@@ -649,11 +656,11 @@ function doHot() {
     S.store.set('members', S.uid, { hotAt: null });
     S.members[S.uid] = { ...mine, hotAt: null };
   } else {
-    if (!S.myPos) { toast("Position inconnue : impossible d'indiquer où tu es"); return; }
+    if (!S.myPos) { toast(tr('no_pos_hot')); return; }
     const hot = { hotAt: now(), hotLat: S.myPos.lat, hotLng: S.myPos.lng };
     S.store.set('members', S.uid, hot);
     S.members[S.uid] = { ...mine, ...hot };
-    toast('Tout le monde sait que le set est top ici !');
+    toast(tr('hot_sent'));
   }
   renderStatuses(); renderMarkers();
 }
@@ -662,12 +669,12 @@ function focusHot(id) {
   if (m && m.hotLat != null) S.map.setView([m.hotLat, m.hotLng], 17);
 }
 function savePlace(kind) {
-  if (!S.myPos) { toast("Position inconnue : active la localisation pour enregistrer ce lieu"); return; }
+  if (!S.myPos) { toast(tr('no_pos_place')); return; }
   const pl = { lat: S.myPos.lat, lng: S.myPos.lng, by: S.uid, byName: S.me.pseudo, at: now() };
   S.store.set('meta', 'places', { [kind]: pl });
   S.meta.places = { ...(S.meta.places || {}), [kind]: pl };
   renderMarkers(); renderSheet();
-  toast(`${PLACES.find((x) => x[0] === kind)[1]} enregistré${kind === 'taxi' ? 'e' : ''} à ta position`);
+  toast(tr('place_saved', { p: PLACES.find((x) => x[0] === kind)[1] }));
 }
 const directions = (pl) => `https://www.google.com/maps/dir/?api=1&destination=${pl.lat},${pl.lng}&travelmode=walking`;
 
@@ -701,10 +708,10 @@ function renderSosBanner() {
   if (!s) { el.innerHTML = ''; return; }
   const c = sosCounts(s), isMine = s.by === S.uid;
   const mine = ((s.replies || {})[S.uid] || {}).r;
-  const line2 = `${c.come} arrive${c.come > 1 ? 'nt' : ''} · ${c.cant} ne ${c.cant > 1 ? 'savent' : 'sait'} pas venir`;
-  const go = isMine ? 'Voir' : (mine ? 'Voir' : 'Répondre');
+  const line2 = tr('sos_counts', c.come, c.cant);
+  const go = isMine || mine ? tr('see') : tr('reply');
   el.innerHTML = `<button class="tban sos" data-act="sos"><span class="d" style="background:${esc(s.byColor)}"></span>
-    <span class="tx"><b>${isMine ? 'Ton SOS est en cours' : 'SOS de ' + esc(s.byName)}</b><span>${line2}</span></span><span class="go">${go}</span></button>`;
+    <span class="tx"><b>${isMine ? tr('sos_mine_banner') : tr('sos_from', { n: esc(s.byName) })}</b><span>${line2}</span></span><span class="go">${go}</span></button>`;
 }
 
 // Tournée visible : en cours (on choisit les boissons) ou commandée (le livreur arrive), 15 min chacune.
@@ -722,13 +729,13 @@ function meetInfo(t) {
     const i = list.findIndex((r) => r.id === t.meet.id);
     if (i >= 0) {
       const r = list[i];
-      return { kind: 'rdv', text: `RDV de ${hhmm(r.at)} (${rk(i).lab.toLowerCase()})${r.repere ? ' · ' + r.repere : ''}`, lat: r.lat, lng: r.lng, color: rk(i).hex };
+      return { kind: 'rdv', text: tr('meet_rdv', { h: hhmm(r.at), r: rk(i).lab.toLowerCase() }) + (r.repere ? ' · ' + r.repere : ''), lat: r.lat, lng: r.lng, color: rk(i).hex };
     }
   }
   const m = S.members[t.by] || {};
   const isMine = t.by === S.uid;
   const pos = isMine && S.myPos ? S.myPos : m;
-  return { kind: 'pos', text: isMine ? 'Là où je suis' : `Là où est ${t.byName}`, lat: pos.lat, lng: pos.lng, color: t.byColor };
+  return { kind: 'pos', text: isMine ? tr('meet_me') : tr('meet_at', { n: t.byName }), lat: pos.lat, lng: pos.lng, color: t.byColor };
 }
 
 function renderTBanner() {
@@ -737,12 +744,11 @@ function renderTBanner() {
   if (!v) { el.innerHTML = ''; return; }
   const t = v.t, isMine = t.by === S.uid;
   const n = Object.values(t.items || {}).filter((it) => it && it.boisson).length;
-  const who = isMine ? 'moi' : t.byName;
   const line1 = v.phase === 'open'
-    ? `Tournée de ${who} · ${n} boisson${n > 1 ? 's' : ''}`
-    : `${isMine ? "J'arrive" : t.byName + ' arrive'} avec ${n} boisson${n > 1 ? 's' : ''}`;
+    ? `${isMine ? tr('tour_of_me') : tr('tour_of', { n: t.byName })} · ${tr('drinks_n', n)}`
+    : (isMine ? tr('coming_me', { d: tr('drinks_n', n) }) : tr('coming_x', { n: t.byName, d: tr('drinks_n', n) }));
   el.innerHTML = `<button class="tban ${v.phase}" data-act="tournee"><span class="d" style="background:${esc(t.byColor)}"></span>
-    <span class="tx"><b>${esc(line1)}</b><span>On se retrouve : ${esc(meetInfo(t).text)}</span></span><span class="go">${v.phase === 'open' ? 'Ma boisson' : 'Voir'}</span></button>`;
+    <span class="tx"><b>${esc(line1)}</b><span>${esc(tr('meet_label', { m: meetInfo(t).text }))}</span></span><span class="go">${v.phase === 'open' ? tr('my_drink') : tr('see')}</span></button>`;
 }
 
 function openTournee() {
@@ -757,18 +763,18 @@ function openTournee() {
 
 function drinkPicker(mine) {
   const cat = S.drinkCat || drinkCat(mine);
-  const chip = (label, value, act = 'drink') => `<button class="chip ${mine === value ? 'on' : ''}" data-act="${act}" data-v="${esc(value)}">${esc(label)}</button>`;
+  const chip = (label, value, act = 'drink') => `<button class="chip ${mine === value ? 'on' : ''}" data-act="${act}" data-v="${esc(value)}">${esc(trDrink(label))}</button>`;
   let choices = '';
   if (cat === 'Bières') choices = `<div class="chips three">${BEERS.map((b) => chip(b, b)).join('')}</div>`;
   else if (cat === 'Softs') choices = `<div class="chips three">${SOFTS.map((b) => chip(b, b)).join('')}</div>`;
-  else if (!S.spirit) choices = `<div class="chips three">${SPIRITS.map((a) => `<button class="chip ${mine && mine.startsWith(a) ? 'on' : ''}" data-act="spirit" data-v="${a}">${a}</button>`).join('')}</div>`;
-  else choices = `<p class="note" style="margin:0">${esc(S.spirit)} : sec ou avec quel soft ?</p>
-    <div class="chips three">${chip('Sec', S.spirit + ' sec')}${SOFTS.map((m) => chip('+ ' + m, S.spirit + ' + ' + m)).join('')}</div>
-    <button class="btn small ghost" data-act="dcat" data-v="Alcools">Changer d'alcool</button>`;
+  else if (!S.spirit) choices = `<div class="chips three">${SPIRITS.map((a) => `<button class="chip ${mine && mine.startsWith(a) ? 'on' : ''}" data-act="spirit" data-v="${a}">${trDrink(a)}</button>`).join('')}</div>`;
+  else choices = `<p class="note" style="margin:0">${esc(tr('spirit_q', { s: trDrink(S.spirit) }))}</p>
+    <div class="chips three">${chip(tr('neat'), S.spirit + ' sec')}${SOFTS.map((m) => chip('+ ' + m, S.spirit + ' + ' + m)).join('')}</div>
+    <button class="btn small ghost" data-act="dcat" data-v="Alcools">${tr('change_spirit')}</button>`;
   return `<div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-      <p class="note" style="margin:0;font-weight:600;color:var(--text)">Ma boisson : ${mine ? esc(mine) : 'aucune'}</p>
-      ${mine ? '<button class="chip" style="height:36px;padding:0 12px" data-act="drink" data-v="Rien">Retirer</button>' : ''}</div>
-    <div class="chips three">${DRINK_CATS.map((c) => `<button class="chip tab ${c === cat ? 'on' : ''}" data-act="dcat" data-v="${c}">${c}</button>`).join('')}</div>
+      <p class="note" style="margin:0;font-weight:600;color:var(--text)">${esc(tr('my_drink_is', { d: mine ? trDrink(mine) : tr('none') }))}</p>
+      ${mine ? '<button class="chip" style="height:36px;padding:0 12px" data-act="drink" data-v="Rien">' + tr('remove') + '</button>' : ''}</div>
+    <div class="chips three">${DRINK_CATS.map((c) => `<button class="chip tab ${c === cat ? 'on' : ''}" data-act="dcat" data-v="${c}">${tr({ Bières: 'cat_beers', Softs: 'cat_softs', Alcools: 'cat_spirits' }[c])}</button>`).join('')}</div>
     ${choices}</div>`;
 }
 
@@ -784,13 +790,13 @@ function pickDrink(d) {
 async function shareInvite() {
   const url = inviteUrl();
   if (navigator.share) {
-    try { await navigator.share({ title: 'Friendsfinder', text: 'Rejoins-nous sur Friendsfinder', url }); return; } catch { /* partage annulé */ }
+    try { await navigator.share({ title: 'Friendsfinder', text: tr('share_text'), url }); return; } catch { /* partage annulé */ }
   }
   copyInvite();
 }
 
 async function copyInvite() {
-  try { await navigator.clipboard.writeText(inviteUrl()); toast('Lien copié'); } catch { toast('Copie impossible : sélectionne le lien à la main'); }
+  try { await navigator.clipboard.writeText(inviteUrl()); toast(tr('copied')); } catch { toast(tr('copy_fail')); }
 }
 
 // ---------- Feuilles ----------
@@ -804,73 +810,76 @@ function renderSheet() {
   if (!s) { rootEl.innerHTML = ''; return; }
   let body = '', mask = true;
   if (s.type === 'invite') {
-    body = `<h2>${s.first ? 'Session créée !' : 'Inviter des amis'}</h2>
-      <p class="note">Envoie ce lien à tes amis (WhatsApp, SMS...). Ils choisissent un pseudo et une couleur, et c'est parti.</p>
+    body = `<h2>${s.first ? tr('invite_title_first') : tr('invite_title')}</h2>
+      <p class="note">${tr('invite_note')}</p>
       <div class="linkbox">${esc(inviteUrl())}</div>
-      <div class="row"><button class="btn" data-act="share">Partager</button><button class="btn ghost" data-act="copy">Copier</button></div>
-      <p class="note">Astuce : ajoute l'appli à l'écran d'accueil (menu Partager puis « Sur l'écran d'accueil » sur iPhone) pour l'ouvrir en un tap.</p>
-      <button class="btn small ghost" data-act="close">Fermer</button>`;
+      <div class="row"><button class="btn" data-act="share">${tr('share')}</button><button class="btn ghost" data-act="copy">${tr('copy')}</button></div>
+      <p class="note">${tr('home_tip')}</p>
+      <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
+  } else if (s.type === 'lang') {
+    body = `<h2>${tr('lang_title')}</h2><div class="list">${LANGS.map(([code, flag, name]) => `<button class="li" data-act="lang" data-v="${code}" style="border:${code === LANG ? '2px solid var(--green)' : 'none'};color:inherit;width:100%;text-align:left;font-size:17px"><span style="font-size:24px">${flag}</span><span class="n">${name}</span></button>`).join('')}</div>
+      <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'members') {
     const rows = Object.entries(S.members).sort((a, b) => (b[1].posAt || 0) - (a[1].posAt || 0)).map(([uid, m]) => {
       const isMe = uid === S.uid;
       const status = m.status && m.statusAt > now() - RULES.statusTtlMin * MIN ? m.status : '';
-      const pos = isMe ? (S.myPos ? 'position envoyée' : (S.geoError || 'position en attente')) : (m.lat != null ? (ago(m.posAt) === 'maintenant' ? "vu à l'instant" : 'vu il y a ' + ago(m.posAt)) : 'position jamais reçue');
+      const pos = isMe ? (S.myPos ? tr('pos_sent') : (S.geoError || tr('pos_waiting'))) : (m.lat != null ? (now() - m.posAt < MIN ? tr('seen_now') : tr('seen_ago', { a: ago(m.posAt) })) : tr('never_pos'));
       const can = !isMe && m.lat != null;
-      return `<button class="li" ${can ? `data-act="focus" data-v="${uid}"` : 'disabled'} style="border:none;color:inherit;text-align:left;width:100%"><span class="d" style="background:${esc(m.color)}"></span><span class="n">${esc(isMe ? 'Moi' : m.pseudo)}${status ? ' · ' + esc(status) : ''}</span><span class="v">${esc(pos)}</span></button>`;
+      return `<button class="li" ${can ? `data-act="focus" data-v="${uid}"` : 'disabled'} style="border:none;color:inherit;text-align:left;width:100%"><span class="d" style="background:${esc(m.color)}"></span><span class="n">${esc(isMe ? tr('me') : m.pseudo)}${status ? ' · ' + esc(trStatus(status)) : ''}</span><span class="v">${esc(pos)}</span></button>`;
     }).join('');
-    body = `<h2>Les amis</h2><div class="list">${rows}</div>
-      <p class="note">« Position jamais reçue » : la personne doit autoriser la localisation pour ce site (navigateur et réglages du téléphone), puis rouvrir l'appli.</p>
-      <button class="btn small ghost" data-act="close">Fermer</button>`;
+    body = `<h2>${tr('members_title')}</h2><div class="list">${rows}</div>
+      <p class="note">${tr('never_pos_note')}</p>
+      <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'places') {
     const blocks = PLACES.map(([kind, label]) => {
       const pl = (S.meta.places || {})[kind];
       if (!pl || pl.lat == null) {
-        return `<div class="placebox"><b>${label}</b><p class="note" style="margin:4px 0 8px">Pas encore enregistré.</p>
-          <button class="btn small" data-act="saveplace" data-v="${kind}">Enregistrer ma position ici</button></div>`;
+        return `<div class="placebox"><b>${label}</b><p class="note" style="margin:4px 0 8px">${tr('not_saved')}</p>
+          <button class="btn small" data-act="saveplace" data-v="${kind}">${tr('save_here')}</button></div>`;
       }
-      return `<div class="placebox"><b>${label}</b><p class="note" style="margin:4px 0 8px">Enregistré par ${esc(pl.by === S.uid ? 'moi' : pl.byName)} à ${hhmm(pl.at)}</p>
-        <div class="row"><button class="btn small ghost" data-act="showplace" data-v="${kind}">Voir sur la carte</button><a class="btn small ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${directions(pl)}" target="_blank" rel="noopener">Y aller à pied</a></div>
-        <div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="saveplace" data-v="${kind}">Remplacer par ma position</button><button class="btn small ghost" data-act="delplace" data-v="${kind}">Supprimer</button></div></div>`;
+      return `<div class="placebox"><b>${label}</b><p class="note" style="margin:4px 0 8px">${tr('saved_by', { n: esc(pl.by === S.uid ? tr('me_lc') : pl.byName), h: hhmm(pl.at) })}</p>
+        <div class="row"><button class="btn small ghost" data-act="showplace" data-v="${kind}">${tr('see_map')}</button><a class="btn small ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${directions(pl)}" target="_blank" rel="noopener">${tr('walk_there')}</a></div>
+        <div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="saveplace" data-v="${kind}">${tr('replace_pos')}</button><button class="btn small ghost" data-act="delplace" data-v="${kind}">${tr('delete')}</button></div></div>`;
     }).join('');
-    body = `<h2>Taxi / Parking</h2><p class="note">Enregistre l'endroit où le taxi vous a déposés ou où est garée la voiture, pour tout le groupe. « Y aller à pied » ouvre l'itinéraire dans Google Maps.</p>
-      ${blocks}<button class="btn small ghost" data-act="close">Fermer</button>`;
+    body = `<h2>${tr('taxi_btn')}</h2><p class="note">${tr('places_note')}</p>
+      ${blocks}<button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'rdvlist') {
     const rows = activeRdvs().map((r, i) => {
       const go = Object.values(r.responses || {}).filter((a) => a === 'go').length;
-      return `<button class="li" data-act="rdv" data-id="${r.id}" style="border:none;color:inherit;width:100%;text-align:left"><span class="d" style="background:${rk(i).hex}"></span><span class="n">${hhmm(r.at)} · ${esc(r.repere || 'Pin ' + (i + 1))}</span><span class="v"><span data-until="${r.at}">${until(r.at)}</span> · ${go} vien${go > 1 ? 'nent' : 't'}</span></button>`;
+      return `<button class="li" data-act="rdv" data-id="${r.id}" style="border:none;color:inherit;width:100%;text-align:left"><span class="d" style="background:${rk(i).hex}"></span><span class="n">${hhmm(r.at)} · ${esc(r.repere || tr('pin_n', { n: i + 1 }))}</span><span class="v"><span data-until="${r.at}">${until(r.at)}</span> · ${tr('coming_n', go)}</span></button>`;
     }).join('');
-    body = `<h2>Tous les RDV</h2><div class="list">${rows || '<p class="note">Aucun RDV prévu.</p>'}</div>
-      <button class="btn small ghost" data-act="newrdv">+ Poser un RDV</button>
-      <button class="btn small ghost" data-act="close">Fermer</button>`;
+    body = `<h2>${tr('all_rdv')}</h2><div class="list">${rows || `<p class="note">${tr('no_rdv')}</p>`}</div>
+      <button class="btn small ghost" data-act="newrdv">${tr('new_rdv_btn')}</button>
+      <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'sos') {
     const a = sosActive();
     if (!a) { S.sheet = null; rootEl.innerHTML = ''; return; }
     const isMine = a.by === S.uid;
     const mine = ((a.replies || {})[S.uid] || {}).r;
     const rows = Object.entries(a.replies || {}).sort((x, y) => (x[1].r === 'come' ? -1 : 1)).map(([uid, r]) =>
-      `<div class="li"><span class="d" style="background:${esc(r.color)}"></span><span class="n">${esc(uid === S.uid ? 'Moi' : r.pseudo)}</span><span class="v" style="color:${r.r === 'come' ? 'var(--green)' : 'var(--muted)'}">${r.r === 'come' ? "J'arrive" : 'Ne sait pas venir'}</span></div>`).join('');
+      `<div class="li"><span class="d" style="background:${esc(r.color)}"></span><span class="n">${esc(uid === S.uid ? tr('me') : r.pseudo)}</span><span class="v" style="color:${r.r === 'come' ? 'var(--green)' : 'var(--muted)'}">${r.r === 'come' ? tr('im_coming') : tr('cant_come_short')}</span></div>`).join('');
     body = isMine
-      ? `<div><h2 style="color:var(--red)">Ton SOS est envoyé</h2><p class="note">Envoyé il y a ${ago(a.at) === 'maintenant' ? "moins d'1 min" : ago(a.at)} avec ta position. Tes amis répondent ici.</p></div>
-        <div class="list">${rows || '<p class="note">En attente des réponses...</p>'}</div>
-        <button class="btn green" data-act="sosend">Je vais bien, arrêter le SOS</button>
-        <button class="btn small ghost" data-act="close">Fermer</button>`
-      : `<div><h2 style="color:var(--red)">SOS de ${esc(a.byName)}</h2><p class="note">Il y a ${ago(a.at) === 'maintenant' ? "moins d'1 min" : ago(a.at)} · réponds pour qu'il sache qui vient.</p></div>
-        <div class="row"><button class="btn ${mine === 'come' ? 'green' : 'ghost'}" data-act="sosreply" data-v="come">J'arrive</button><button class="btn ${mine === 'cant' ? '' : 'ghost'}" data-act="sosreply" data-v="cant">Je ne sais pas venir</button></div>
-        <button class="btn small ghost" data-act="showsos">Voir sur la carte</button>
+      ? `<div><h2 style="color:var(--red)">${tr('sos_sent_title')}</h2><p class="note">${tr('sos_sent_note', { a: now() - a.at < MIN ? tr('lt1') : ago(a.at) })}</p></div>
+        <div class="list">${rows || `<p class="note">${tr('waiting_replies')}</p>`}</div>
+        <button class="btn green" data-act="sosend">${tr('im_ok')}</button>
+        <button class="btn small ghost" data-act="close">${tr('close')}</button>`
+      : `<div><h2 style="color:var(--red)">${tr('sos_from', { n: esc(a.byName) })}</h2><p class="note">${tr('sos_from_note', { a: now() - a.at < MIN ? tr('lt1') : ago(a.at) })}</p></div>
+        <div class="row"><button class="btn ${mine === 'come' ? 'green' : 'ghost'}" data-act="sosreply" data-v="come">${tr('im_coming')}</button><button class="btn ${mine === 'cant' ? '' : 'ghost'}" data-act="sosreply" data-v="cant">${tr('cant_come')}</button></div>
+        <button class="btn small ghost" data-act="showsos">${tr('see_map')}</button>
         <div class="list">${rows}</div>
-        <button class="btn small ghost" data-act="close">Fermer</button>`;
+        <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'help') {
-    body = `<h2>Lancer un SOS ?</h2><p class="note">Tout le groupe reçoit une alerte avec ta position.</p>
-      <button class="btn red" data-act="helpok">Envoyer le SOS</button><button class="btn small ghost" data-act="close">Annuler</button>`;
+    body = `<h2>${tr('sos_q')}</h2><p class="note">${tr('sos_q_note')}</p>
+      <button class="btn red" data-act="helpok">${tr('send_sos')}</button><button class="btn small ghost" data-act="close">${tr('cancel')}</button>`;
   } else if (s.type === 'new') {
     mask = false;
     const t = newRdvTime();
-    body = `<h2>Nouveau RDV</h2>
-      <p class="note">Le pin blanc est placé sur ta position : touche la carte pour le déplacer.</p>
+    body = `<h2>${tr('new_rdv_title')}</h2>
+      <p class="note">${tr('new_rdv_note')}</p>
       <div class="chips">${RULES.rdvDelays.map((m) => `<button class="chip ${S.delay === m ? 'on' : ''}" data-act="delay" data-v="${m}">${m === 60 ? '1 h' : m + ' min'}</button>`).join('')}</div>
-      <p class="note">RDV à <b style="color:var(--text)" id="new-time">${hhmm(t)}</b>, rangé automatiquement par horaire.</p>
-      <div class="field"><label for="repere">Repère (facultatif)</label><input id="repere" maxlength="60" placeholder="Ex. : bar à gauche de la grande scène"></div>
-      <div class="row"><button class="btn small ghost" data-act="close">Annuler</button><button class="btn small" data-act="saverdv">Valider le RDV</button></div>`;
+      <p class="note">${tr('rdv_at_pre')}<b style="color:var(--text)" id="new-time">${hhmm(t)}</b>${tr('rdv_at_post')}</p>
+      <div class="field"><label for="repere">${tr('landmark')}</label><input id="repere" maxlength="60" placeholder="${tr('landmark_ph')}"></div>
+      <div class="row"><button class="btn small ghost" data-act="close">${tr('cancel')}</button><button class="btn small" data-act="saverdv">${tr('confirm_rdv')}</button></div>`;
   } else if (s.type === 'rdv') {
     const list = activeRdvs();
     const i = list.findIndex((r) => r.id === s.id);
@@ -880,20 +889,20 @@ function renderSheet() {
     const rows = Object.entries(r.responses || {}).map(([uid, a]) => {
       const m = S.members[uid] || {};
       const lab = (ANSWERS.find((x) => x[0] === a) || [])[1] || '';
-      return `<div class="li"><span class="d" style="background:${esc(m.color)}"></span><span class="n">${esc(uid === S.uid ? 'Moi' : m.pseudo || '?')}</span><span class="v">${lab}</span></div>`;
+      return `<div class="li"><span class="d" style="background:${esc(m.color)}"></span><span class="n">${esc(uid === S.uid ? tr('me') : m.pseudo || '?')}</span><span class="v">${lab}</span></div>`;
     }).join('');
     body = `<div><span style="font-size:12px;font-weight:700;color:${rk(i).css};text-transform:uppercase">${rk(i).lab}</span>
-      <h2>RDV à ${hhmm(r.at)} · <span data-until="${r.at}">${until(r.at)}</span></h2>
-      <p class="note">${esc(r.repere || 'Pas de repère')} · proposé par ${esc(r.by === S.uid ? 'moi' : r.byName)}</p></div>
+      <h2>${tr('rdv_at_title', { h: hhmm(r.at) })} · <span data-until="${r.at}">${until(r.at)}</span></h2>
+      <p class="note">${esc(r.repere || tr('no_landmark'))} · ${esc(tr('proposed_by', { n: r.by === S.uid ? tr('me_lc') : r.byName }))}</p></div>
       <div class="chips three">${ANSWERS.map(([k, l, c]) => `<button class="chip ${c} ${mine === k ? 'on' : ''}" data-act="answer" data-v="${k}">${l}</button>`).join('')}</div>
-      <div class="list">${rows || '<p class="note">Personne n\'a encore répondu.</p>'}</div>
-      <div class="row"><button class="btn small ghost" data-act="showrdv">Voir sur la carte</button>${r.by === S.uid ? '<button class="btn small red" data-act="delrdv">Supprimer</button>' : ''}</div>
-      <button class="btn small ghost" data-act="close">Fermer</button>`;
+      <div class="list">${rows || `<p class="note">${tr('nobody_answered')}</p>`}</div>
+      <div class="row"><button class="btn small ghost" data-act="showrdv">${tr('see_map')}</button>${r.by === S.uid ? `<button class="btn small red" data-act="delrdv">${tr('delete')}</button>` : ''}</div>
+      <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'tournee') {
     const v = tourneeView();
     if (!v) {
-      body = `<h2>Tournée</h2><p class="note">Pas de tournée en cours.</p>
-        <button class="btn" data-act="opentournee">Je vais au bar : ouvrir une tournée</button><button class="btn small ghost" data-act="close">Fermer</button>`;
+      body = `<h2>${tr('tour_title')}</h2><p class="note">${tr('no_tour')}</p>
+        <button class="btn" data-act="opentournee">${tr('open_tour')}</button><button class="btn small ghost" data-act="close">${tr('close')}</button>`;
     } else {
       const t = v.t;
       const items = Object.entries(t.items || {}).filter(([, it]) => it && it.boisson);
@@ -902,25 +911,25 @@ function renderSheet() {
       const meet = meetInfo(t);
       const counts = {};
       items.forEach(([, it]) => { counts[it.boisson] = (counts[it.boisson] || 0) + 1; });
-      const recap = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([d, n]) => `${n} ${d}`).join(' · ');
-      const list = `${recap ? `<p class="note" style="margin:0;color:var(--text)"><b>À commander :</b> ${esc(recap)}</p>` : ''}<div class="list">${items.map(([uid, it]) => `<div class="li"><span class="d" style="background:${esc(it.color)}"></span><span class="n">${esc(uid === S.uid ? 'Moi' : it.pseudo)}</span><span>${esc(it.boisson)}</span></div>`).join('') || '<p class="note">Personne n\'a encore commandé.</p>'}</div>`;
+      const recap = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([d, n]) => `${n} ${trDrink(d)}`).join(' · ');
+      const list = `${recap ? `<p class="note" style="margin:0;color:var(--text)"><b>${tr('to_order')}</b> ${esc(recap)}</p>` : ''}<div class="list">${items.map(([uid, it]) => `<div class="li"><span class="d" style="background:${esc(it.color)}"></span><span class="n">${esc(uid === S.uid ? tr('me') : it.pseudo)}</span><span>${esc(trDrink(it.boisson))}</span></div>`).join('') || `<p class="note">${tr('nobody_ordered')}</p>`}</div>`;
       const rdvs = activeRdvs();
       const chooser = isMine && v.phase === 'open'
-        ? `<div class="chips three">${rdvs.map((r, i) => `<button class="chip ${t.meet && t.meet.kind === 'rdv' && t.meet.id === r.id ? 'on' : ''}" style="border-color:${rk(i).hex}" data-act="meet" data-v="${r.id}">RDV ${hhmm(r.at)}</button>`).join('')}<button class="chip ${meet.kind === 'pos' ? 'on' : ''}" data-act="meet" data-v="pos">Là où je suis</button></div>`
+        ? `<div class="chips three">${rdvs.map((r, i) => `<button class="chip ${t.meet && t.meet.kind === 'rdv' && t.meet.id === r.id ? 'on' : ''}" style="border-color:${rk(i).hex}" data-act="meet" data-v="${r.id}">${tr('meet_rdv_chip', { h: hhmm(r.at) })}</button>`).join('')}<button class="chip ${meet.kind === 'pos' ? 'on' : ''}" data-act="meet" data-v="pos">${tr('meet_me')}</button></div>`
         : '';
-      const meetBlock = `<div><p class="note" style="margin:0 0 8px;font-weight:600;color:var(--text)">On se retrouve</p>${chooser}
-        <button class="li" data-act="showmeet" style="border:none;color:inherit;width:100%;text-align:left;margin-top:${chooser ? 8 : 0}px"><span class="d" style="background:${meet.color}"></span><span class="n">${esc(meet.text)}</span><span class="v">Voir</span></button></div>`;
+      const meetBlock = `<div><p class="note" style="margin:0 0 8px;font-weight:600;color:var(--text)">${tr('meet_title')}</p>${chooser}
+        <button class="li" data-act="showmeet" style="border:none;color:inherit;width:100%;text-align:left;margin-top:${chooser ? 8 : 0}px"><span class="d" style="background:${meet.color}"></span><span class="n">${esc(meet.text)}</span><span class="v">${tr('see')}</span></button></div>`;
       if (v.phase === 'open') {
         const left = Math.max(0, Math.ceil((t.openedAt + RULES.tourneeTtlMin * MIN - now()) / MIN));
-        body = `<div><h2>Tournée de ${esc(isMine ? 'moi' : t.byName)}</h2><p class="note">Commande en cours · se ferme seule dans ${left} min</p></div>
+        body = `<div><h2>${esc(isMine ? tr('tour_of_me') : tr('tour_of', { n: t.byName }))}</h2><p class="note">${tr('tour_open_note', { m: left })}</p></div>
           ${list}${meetBlock}
           ${drinkPicker(mine)}
-          ${isMine ? '<button class="btn green" data-act="ordered">Commandé, j\'arrive avec la commande</button><button class="btn small ghost" data-act="canceltournee">Annuler la tournée</button>' : ''}
-          <button class="btn small ghost" data-act="close">Fermer</button>`;
+          ${isMine ? `<button class="btn green" data-act="ordered">${tr('ordered_btn')}</button><button class="btn small ghost" data-act="canceltournee">${tr('cancel_tour')}</button>` : ''}
+          <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
       } else {
-        body = `<div><h2>${esc(isMine ? "J'arrive" : t.byName + ' arrive')} avec la commande</h2><p class="note">Commandé à ${hhmm(t.closedAt)}</p></div>
+        body = `<div><h2>${esc(isMine ? tr('coming_title_me') : tr('coming_title', { n: t.byName }))}</h2><p class="note">${tr('ordered_at', { h: hhmm(t.closedAt) })}</p></div>
           ${list}${meetBlock}
-          <button class="btn small ghost" data-act="close">Fermer</button>`;
+          <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
       }
     }
   }
@@ -954,7 +963,7 @@ function toast(text, opt = {}) {
   const box = $('#toasts'); if (!box) return;
   const el = document.createElement('div');
   el.className = 'toast' + (opt.urgent ? ' urgent' : '');
-  el.innerHTML = `${opt.color ? `<span class="d" style="background:${esc(opt.color)}"></span>` : ''}<span class="t">${esc(text)}</span>${opt.btn ? `<button>${esc(opt.btn)}</button>` : ''}<button aria-label="Fermer">OK</button>`;
+  el.innerHTML = `${opt.color ? `<span class="d" style="background:${esc(opt.color)}"></span>` : ''}<span class="t">${esc(text)}</span>${opt.btn ? `<button>${esc(opt.btn)}</button>` : ''}<button aria-label="${tr('close')}">OK</button>`;
   const btns = el.querySelectorAll('button');
   if (opt.btn) btns[0].addEventListener('click', () => { el.remove(); opt.onBtn && opt.onBtn(); });
   btns[btns.length - 1].addEventListener('click', () => el.remove());
