@@ -1,0 +1,30 @@
+// Configuration Firebase du projet "friendsfinder".
+// Ces valeurs ne sont pas secrètes : elles identifient le projet, la sécurité
+// est assurée par les règles Firestore (voir firestore.rules).
+export const firebaseConfig = {
+  apiKey: '',
+  authDomain: '',
+  projectId: '',
+  storageBucket: '',
+  messagingSenderId: '',
+  appId: ''
+};
+
+// Centre du site du festival : Wisdom Valley, Pattaya (Plus Code 7P43X22C+V93).
+export const VENUE = { lat: 12.95214, lng: 101.02092, zoom: 16 };
+
+// Zone préchargée pour l'usage hors réseau (environ 1,5 km autour du site).
+export const OFFLINE_BBOX = { south: 12.944, west: 101.012, north: 12.960, east: 101.030 };
+export const OFFLINE_ZOOMS = [15, 16, 17];
+
+export const RULES = {
+  maxRdv: 3,
+  rdvDelays: [15, 30, 45, 60], // minutes
+  rdvGraceMin: 5, // un RDV reste affiché "C'est l'heure" 5 min puis disparaît
+  sendMinIntervalMs: 2 * 60 * 1000, // au plus un envoi toutes les 2 min en mouvement
+  sendMinDistanceM: 30, // et seulement si on a bougé d'au moins 30 m
+  heartbeatMs: 5 * 60 * 1000, // sinon un rafraîchissement toutes les 5 min si l'appli est ouverte
+  statusTtlMin: 45, // un statut s'efface après 45 min
+  tourneeTtlMin: 15, // une tournée se ferme seule après 15 min
+  pingTtlMin: 10 // une demande "Où êtes-vous ?" est valable 10 min
+};

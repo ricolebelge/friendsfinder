@@ -1,0 +1,147 @@
+"""Test de bout en bout : 2 téléphones simulés (Eric et Tom) sur le site du festival.
+Lancer : node tests/mock-server.mjs 8787 & npx vite --port 5173 & python3 tests/e2e.py
+"""
+import os, re, sys
+from playwright.sync_api import sync_playwright, expect
+
+BASE = 'http://localhost:5173/'
+MOCK = 'mock=ws://localhost:8787'
+OUT = os.path.join(os.path.dirname(__file__), 'out')
+os.makedirs(OUT, exist_ok=True)
+PHONE = dict(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True,
+             permissions=['geolocation'], locale='fr-BE', timezone_id='Asia/Bangkok')
+ok = []
+def step(name):
+    ok.append(name); print('OK -', name, flush=True)
+
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    ce = browser.new_context(geolocation={'latitude': 12.9521, 'longitude': 101.0209}, **PHONE)
+    ct = browser.new_context(geolocation={'latitude': 12.9530, 'longitude': 101.0225}, **PHONE)
+    eric, tom = ce.new_page(), ct.new_page()
+    errors = []
+    for pg, n in ((eric, 'eric'), (tom, 'tom')):
+        pg.on('pageerror', lambda e, n=n: errors.append(f'{n}: {e}'))
+    eric.clock.install()
+
+    # 1. Eric crée la session
+    eric.goto(f'{BASE}?{MOCK}')
+    eric.fill('#f-pseudo', 'Eric')
+    eric.click('[data-act=create]')
+    expect(eric.locator('#f-err')).to_have_text('Choisis une couleur.')
+    eric.click('[data-act=color][data-v="#4EA8FF"]')
+    eric.click('[data-act=create]')
+    expect(eric.locator('.sheet h2')).to_have_text('Session créée !')
+    sid = re.search(r's=([a-z0-9]+)', eric.url).group(1)
+    assert len(sid) == 12
+    link = eric.locator('.linkbox').inner_text()
+    assert f'?s={sid}' in link and 'mock' not in link
+    eric.screenshot(path=f'{OUT}/1-invite.png')
+    eric.click('.sheet [data-act=close]')
+    step('création de session + lien d\'invitation propre')
+
+    # 2. Tom rejoint, la couleur d'Eric est grisée
+    tom.goto(f'{BASE}?s={sid}&{MOCK}')
+    expect(tom.locator('.join .sub').first).to_contain_text("Eric t'invite")
+    expect(tom.locator('.join h1')).to_have_text('TML Thaïlande')
+    expect(tom.locator('[data-v="#4EA8FF"]')).to_be_disabled()
+    tom.fill('#f-pseudo', 'Tom')
+    tom.click('[data-act=color][data-v="#FF6FB5"]')
+    expect(tom.locator('#f-pseudo')).to_have_value('Tom')
+    tom.screenshot(path=f'{OUT}/2-rejoindre.png')
+    tom.click('[data-act=join]')
+    step('rejoindre + couleur déjà prise grisée')
+
+    # 3. Positions visibles des deux côtés
+    expect(eric.locator('.ff-friend .lbl', has_text='Tom')).to_be_visible(timeout=10000)
+    expect(tom.locator('.ff-friend .lbl', has_text='Eric')).to_be_visible(timeout=10000)
+    expect(eric.locator('#top-meta')).to_contain_text('2 amis · 2 en ligne')
+    step('positions partagées et affichées')
+
+    # 4. Eric pose un RDV dans 15 min, Tom est prévenu
+    eric.click('.actions [data-act=newrdv]')
+    expect(eric.locator('#banner')).to_be_visible()
+    eric.click('[data-act=delay][data-v="15"]')
+    eric.fill('#repere', 'Bar de gauche')
+    eric.mouse.click(120, 330)  # déplace le pin sur la carte
+    expect(eric.locator('#repere')).to_have_value('Bar de gauche')
+    eric.screenshot(path=f'{OUT}/3-nouveau-rdv.png')
+    eric.click('[data-act=saverdv]')
+    expect(eric.locator('.tile').first).to_contain_text('Prochain')
+    expect(eric.locator('.tile').first).to_contain_text('Bar de gauche')
+    expect(eric.locator('.tile').first).to_contain_text('dans 15 min')
+    expect(tom.locator('.toast', has_text='Eric propose un RDV')).to_be_visible()
+    step('RDV posé, rangé en vert et notifié')
+
+    # 5. Tom répond depuis la dalle
+    tom.click('.tile >> nth=0')
+    tom.click('[data-act=answer][data-v=go]')
+    expect(tom.locator('.sheet .li')).to_have_count(2)
+    tom.screenshot(path=f'{OUT}/4-reponse-rdv.png')
+    tom.click('.sheet [data-act=close]')
+    expect(eric.locator('.tile').first).to_contain_text('2 viennent')
+    step('réponse au RDV visible chez Eric')
+
+    # 6. 3 RDV max, rangés par horaire
+    for d in ('60', '30'):
+        tom.click('.actions [data-act=newrdv]')
+        tom.click(f'[data-act=delay][data-v="{d}"]')
+        tom.click('[data-act=saverdv]')
+    expect(eric.locator('.tile:not(.empty)')).to_have_count(3)
+    labs = [eric.locator('.tile .lab').nth(i).inner_text() for i in range(3)]
+    assert [l.lower() for l in labs] == ['prochain', 'ensuite', 'dernière chance'], labs
+    lefts = [eric.locator('.tile .left').nth(i).inner_text() for i in range(3)]
+    assert lefts[0] == 'dans 15 min' and lefts[1] == 'dans 30 min' and lefts[2].startswith('dans 1 h'), lefts
+    eric.click('.actions [data-act=newrdv]')
+    expect(eric.locator('.toast', has_text='3 places')).to_be_visible()
+    expect(eric.locator('.ff-pin')).to_have_count(3)
+    step('3 RDV maximum, ordre vert/jaune/rouge respecté')
+
+    # 7. Statut rapide
+    tom.click('[data-act=status][data-v="J\'ai faim"]')
+    expect(eric.locator('.toast', has_text="Tom : J'ai faim")).to_be_visible()
+    expect(eric.locator('.ff-friend .lbl', has_text="J'ai faim")).to_be_visible()
+    step('statut rapide transmis')
+
+    # 8. Où êtes-vous ?
+    eric.click('[data-act=ping]')
+    expect(tom.locator('.toast', has_text='Eric demande où vous êtes')).to_be_visible()
+    step('demande "Où êtes-vous ?" reçue')
+
+    # 9. Tournée
+    tom.click('[data-act=status][data-v="Au bar"]')
+    expect(tom.locator('.sheet h2')).to_have_text('Tournée de moi')
+    tom.click('[data-act=drink][data-v="Bière"]')
+    eric.locator('.toast', has_text='Tom va au bar').get_by_text('Ma boisson').click()
+    eric.click('[data-act=drink][data-v="Cocktail"]')
+    expect(tom.locator('.sheet .li')).to_have_count(2)
+    expect(tom.locator('.sheet .li', has_text='Cocktail')).to_be_visible()
+    expect(eric.locator('[data-act=ordered]')).to_have_count(0)
+    tom.screenshot(path=f'{OUT}/5-tournee.png')
+    tom.click('[data-act=ordered]')
+    expect(eric.locator('.toast', has_text='Tom arrive avec la commande')).to_be_visible()
+    expect(eric.locator('.sheet')).to_have_count(0)
+    eric.screenshot(path=f'{OUT}/6-commande-arrive.png')
+    step('tournée : boissons partagées, fermée par "Commandé, j\'arrive"')
+
+    # 10. Besoin d'aide
+    eric.click('[data-act=status][data-v="Besoin d\'aide"]')
+    eric.click('[data-act=helpok]')
+    expect(tom.locator('.toast.urgent', has_text="Eric a besoin d'aide")).to_be_visible()
+    step('alerte "Besoin d\'aide" reçue')
+
+    # 11. Un RDV passé disparaît et libère une place (on avance l'horloge d'Eric de 21 min)
+    eric.evaluate("document.querySelectorAll('.toast').forEach(t => t.remove())")
+    eric.clock.fast_forward('21:00')
+    eric.wait_for_timeout(1500)
+    expect(eric.locator('.tile:not(.empty)')).to_have_count(2, timeout=70000)
+    expect(eric.locator('.tile .lab').first).to_have_text(re.compile('prochain', re.I))
+    expect(eric.locator('.tile.empty')).to_have_count(1)
+    step('RDV dépassé annulé, place libérée, les autres remontent')
+
+    eric.screenshot(path=f'{OUT}/7-ecran-principal.png')
+    assert not errors, errors
+    step('aucune erreur JavaScript')
+    browser.close()
+
+print(f'\n{len(ok)} étapes réussies')

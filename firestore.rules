@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Chaque session vit sous sessions/{sid}. Son identifiant (12 caractères aléatoires)
+    // n'est connu que des personnes qui ont reçu le lien d'invitation.
+    // Il est impossible de lister les sessions existantes.
+    match /sessions/{sid}/{coll}/{docId} {
+      allow get, list: if coll in ['members', 'rdvs', 'meta'];
+      allow create, update: if coll in ['members', 'rdvs', 'meta']
+        && request.resource.data.size() <= 20;
+      allow delete: if coll == 'rdvs';
+    }
+  }
+}
