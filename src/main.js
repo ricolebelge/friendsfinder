@@ -28,6 +28,8 @@ const RANK = [
   { lab: 'Ensuite', css: 'var(--yellow)', hex: '#FFD23F' },
   { lab: 'Dernière chance', css: 'var(--red)', hex: '#FF5A5F' }
 ];
+const LATER = { lab: 'Plus tard', css: 'var(--muted)', hex: '#8A8DA3' };
+const rk = (i) => RANK[i] || LATER;
 const ANSWERS = [['go', "J'y serai", 'g'], ['late', 'En retard', 'y'], ['no', 'Je passe', 'r']];
 const MIN = 60 * 1000;
 
@@ -308,8 +310,7 @@ function activeRdvs() {
   return Object.entries(S.rdvs)
     .filter(([, r]) => r && r.at > limit)
     .map(([id, r]) => ({ id, ...r }))
-    .sort((a, b) => a.at - b.at)
-    .slice(0, RULES.maxRdv);
+    .sort((a, b) => a.at - b.at);
 }
 
 function renderTop() {
@@ -325,18 +326,20 @@ function renderTiles() {
   const el = $('#tiles'); if (!el) return;
   const list = activeRdvs();
   let html = '';
-  for (let i = 0; i < RULES.maxRdv; i++) {
+  for (let i = 0; i < RULES.shownRdv; i++) {
     const r = list[i];
-    if (!r) { html += `<button class="tile empty" data-act="newrdv">Place libre<br>Poser un RDV</button>`; continue; }
+    if (!r) { html += `<button class="tile empty" data-act="newrdv">Poser un RDV</button>`; continue; }
     const answers = Object.values(r.responses || {});
     const go = answers.filter((a) => a === 'go').length, late = answers.filter((a) => a === 'late').length;
     const isNow = r.at <= now();
-    html += `<button class="tile ${isNow ? 'now' : ''}" style="--c:${RANK[i].css}" data-act="rdv" data-id="${r.id}">
-      <span class="lab">${RANK[i].lab}</span><span class="h">${hhmm(r.at)}</span>
+    html += `<button class="tile ${isNow ? 'now' : ''}" style="--c:${rk(i).css}" data-act="rdv" data-id="${r.id}">
+      <span class="lab">${rk(i).lab}</span><span class="h">${hhmm(r.at)}</span>
       <span class="left" data-until="${r.at}">${until(r.at)}</span>
       <span class="s">${esc(r.repere || 'Pin ' + (i + 1))}</span>
       <span class="s">${go} vien${go > 1 ? 'nent' : 't'}${late ? ' · ' + late + ' en retard' : ''}</span></button>`;
   }
+  const more = list.length - RULES.shownRdv;
+  if (more > 0) html += `<button class="more" data-act="rdvlist">+ ${more} autre${more > 1 ? 's' : ''} RDV plus tard · voir tous les RDV</button>`;
   el.innerHTML = html;
 }
 
@@ -401,7 +404,7 @@ function renderMarkers() {
   const seenP = new Set();
   pins.forEach((r, i) => {
     seenP.add(r.id);
-    const html = `<div class="ff-pin" style="background:${RANK[i].hex}"><b>${i + 1}</b></div>`;
+    const html = `<div class="ff-pin" style="background:${rk(i).hex}"><b>${i + 1}</b></div>`;
     if (!S.pk[r.id]) {
       S.pk[r.id] = L.marker([r.lat, r.lng], { icon: icon(html), zIndexOffset: 500 }).addTo(S.map);
       S.pk[r.id].on('click', () => openSheet({ type: 'rdv', id: r.id }));
@@ -495,6 +498,7 @@ document.addEventListener('click', (e) => {
     case 'ping': doPing(); break;
     case 'newrdv': openNewRdv(); break;
     case 'rdv': openSheet({ type: 'rdv', id: b.dataset.id }); break;
+    case 'rdvlist': openSheet({ type: 'rdvlist' }); break;
     case 'answer': answerRdv(S.sheet.id, v); break;
     case 'delrdv': S.store.del('rdvs', S.sheet.id); closeSheet(); break;
     case 'showrdv': { const r = S.rdvs[S.sheet.id]; closeSheet(); if (r) S.map.setView([r.lat, r.lng], 17); break; }
@@ -570,7 +574,7 @@ function newRdvTime() {
 }
 
 function openNewRdv() {
-  if (activeRdvs().length >= RULES.maxRdv) { toast('Les 3 places de RDV sont prises : attends qu\'un RDV soit passé'); return; }
+  if (activeRdvs().length >= RULES.maxRdv) { toast(`Déjà ${RULES.maxRdv} RDV prévus : attends qu'un RDV soit passé ou supprime-en un`); return; }
   const c = S.map.getCenter();
   S.newPin = S.myPos ? { lat: S.myPos.lat, lng: S.myPos.lng } : { lat: c.lat, lng: c.lng };
   S.delay = 30;
@@ -579,7 +583,7 @@ function openNewRdv() {
 
 function saveRdv() {
   if (!S.newPin) return;
-  if (activeRdvs().length >= RULES.maxRdv) { toast('Les 3 places de RDV sont prises'); closeSheet(); return; }
+  if (activeRdvs().length >= RULES.maxRdv) { toast(`Déjà ${RULES.maxRdv} RDV prévus`); closeSheet(); return; }
   const rep = ($('#repere') && $('#repere').value.trim().slice(0, 60)) || '';
   const id = rid(10);
   S.store.set('rdvs', id, {
@@ -654,7 +658,7 @@ function meetInfo(t) {
     const i = list.findIndex((r) => r.id === t.meet.id);
     if (i >= 0) {
       const r = list[i];
-      return { kind: 'rdv', text: `RDV de ${hhmm(r.at)} (${RANK[i].lab.toLowerCase()})${r.repere ? ' · ' + r.repere : ''}`, lat: r.lat, lng: r.lng, color: RANK[i].hex };
+      return { kind: 'rdv', text: `RDV de ${hhmm(r.at)} (${rk(i).lab.toLowerCase()})${r.repere ? ' · ' + r.repere : ''}`, lat: r.lat, lng: r.lng, color: rk(i).hex };
     }
   }
   const m = S.members[t.by] || {};
@@ -753,6 +757,14 @@ function renderSheet() {
     body = `<h2>Les amis</h2><div class="list">${rows}</div>
       <p class="note">« Position jamais reçue » : la personne doit autoriser la localisation pour ce site (navigateur et réglages du téléphone), puis rouvrir l'appli.</p>
       <button class="btn small ghost" data-act="close">Fermer</button>`;
+  } else if (s.type === 'rdvlist') {
+    const rows = activeRdvs().map((r, i) => {
+      const go = Object.values(r.responses || {}).filter((a) => a === 'go').length;
+      return `<button class="li" data-act="rdv" data-id="${r.id}" style="border:none;color:inherit;width:100%;text-align:left"><span class="d" style="background:${rk(i).hex}"></span><span class="n">${hhmm(r.at)} · ${esc(r.repere || 'Pin ' + (i + 1))}</span><span class="v"><span data-until="${r.at}">${until(r.at)}</span> · ${go} vien${go > 1 ? 'nent' : 't'}</span></button>`;
+    }).join('');
+    body = `<h2>Tous les RDV</h2><div class="list">${rows || '<p class="note">Aucun RDV prévu.</p>'}</div>
+      <button class="btn small ghost" data-act="newrdv">+ Poser un RDV</button>
+      <button class="btn small ghost" data-act="close">Fermer</button>`;
   } else if (s.type === 'sos') {
     const a = sosActive();
     if (!a) { S.sheet = null; rootEl.innerHTML = ''; return; }
@@ -779,7 +791,7 @@ function renderSheet() {
     body = `<h2>Nouveau RDV</h2>
       <p class="note">Le pin blanc est placé sur ta position : touche la carte pour le déplacer.</p>
       <div class="chips">${RULES.rdvDelays.map((m) => `<button class="chip ${S.delay === m ? 'on' : ''}" data-act="delay" data-v="${m}">${m === 60 ? '1 h' : m + ' min'}</button>`).join('')}</div>
-      <p class="note">RDV à <b style="color:var(--text)" id="new-time">${hhmm(t)}</b>, rangé automatiquement parmi les 3 dalles.</p>
+      <p class="note">RDV à <b style="color:var(--text)" id="new-time">${hhmm(t)}</b>, rangé automatiquement par horaire.</p>
       <div class="field"><label for="repere">Repère (facultatif)</label><input id="repere" maxlength="60" placeholder="Ex. : bar à gauche de la grande scène"></div>
       <div class="row"><button class="btn small ghost" data-act="close">Annuler</button><button class="btn small" data-act="saverdv">Valider le RDV</button></div>`;
   } else if (s.type === 'rdv') {
@@ -793,7 +805,7 @@ function renderSheet() {
       const lab = (ANSWERS.find((x) => x[0] === a) || [])[1] || '';
       return `<div class="li"><span class="d" style="background:${esc(m.color)}"></span><span class="n">${esc(uid === S.uid ? 'Moi' : m.pseudo || '?')}</span><span class="v">${lab}</span></div>`;
     }).join('');
-    body = `<div><span style="font-size:12px;font-weight:700;color:${RANK[i].css};text-transform:uppercase">${RANK[i].lab}</span>
+    body = `<div><span style="font-size:12px;font-weight:700;color:${rk(i).css};text-transform:uppercase">${rk(i).lab}</span>
       <h2>RDV à ${hhmm(r.at)} · <span data-until="${r.at}">${until(r.at)}</span></h2>
       <p class="note">${esc(r.repere || 'Pas de repère')} · proposé par ${esc(r.by === S.uid ? 'moi' : r.byName)}</p></div>
       <div class="chips three">${ANSWERS.map(([k, l, c]) => `<button class="chip ${c} ${mine === k ? 'on' : ''}" data-act="answer" data-v="${k}">${l}</button>`).join('')}</div>
@@ -817,7 +829,7 @@ function renderSheet() {
       const list = `${recap ? `<p class="note" style="margin:0;color:var(--text)"><b>À commander :</b> ${esc(recap)}</p>` : ''}<div class="list">${items.map(([uid, it]) => `<div class="li"><span class="d" style="background:${esc(it.color)}"></span><span class="n">${esc(uid === S.uid ? 'Moi' : it.pseudo)}</span><span>${esc(it.boisson)}</span></div>`).join('') || '<p class="note">Personne n\'a encore commandé.</p>'}</div>`;
       const rdvs = activeRdvs();
       const chooser = isMine && v.phase === 'open'
-        ? `<div class="chips three">${rdvs.map((r, i) => `<button class="chip ${t.meet && t.meet.kind === 'rdv' && t.meet.id === r.id ? 'on' : ''}" style="border-color:${RANK[i].hex}" data-act="meet" data-v="${r.id}">RDV ${hhmm(r.at)}</button>`).join('')}<button class="chip ${meet.kind === 'pos' ? 'on' : ''}" data-act="meet" data-v="pos">Là où je suis</button></div>`
+        ? `<div class="chips three">${rdvs.map((r, i) => `<button class="chip ${t.meet && t.meet.kind === 'rdv' && t.meet.id === r.id ? 'on' : ''}" style="border-color:${rk(i).hex}" data-act="meet" data-v="${r.id}">RDV ${hhmm(r.at)}</button>`).join('')}<button class="chip ${meet.kind === 'pos' ? 'on' : ''}" data-act="meet" data-v="pos">Là où je suis</button></div>`
         : '';
       const meetBlock = `<div><p class="note" style="margin:0 0 8px;font-weight:600;color:var(--text)">On se retrouve</p>${chooser}
         <button class="li" data-act="showmeet" style="border:none;color:inherit;width:100%;text-align:left;margin-top:${chooser ? 8 : 0}px"><span class="d" style="background:${meet.color}"></span><span class="n">${esc(meet.text)}</span><span class="v">Voir</span></button></div>`;

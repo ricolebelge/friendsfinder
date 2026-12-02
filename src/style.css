@@ -120,3 +120,5 @@ button { cursor: pointer; color: inherit; }
 .sheet > * { flex-shrink: 0; }
 .chip.tab { height: 40px; background: transparent; border: none; border-bottom: 2px solid var(--line); border-radius: 0; color: var(--muted); }
 .chip.tab.on { background: transparent; color: var(--text); border-bottom: 3px solid var(--green); }
+
+.more { grid-column: 1 / -1; height: 34px; border: 1px dashed var(--line); border-radius: 10px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }

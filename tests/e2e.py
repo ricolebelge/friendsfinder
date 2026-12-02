@@ -82,8 +82,8 @@ with sync_playwright() as p:
     expect(eric.locator('.tile').first).to_contain_text('2 viennent')
     step('réponse au RDV visible chez Eric')
 
-    # 6. 3 RDV max, rangés par horaire
-    for d in ('60', '30'):
+    # 6. Plus de 3 RDV : les 3 prochains en dalles, les autres dans la liste
+    for d in ('60', '30', '45'):
         tom.click('.actions [data-act=newrdv]')
         tom.click(f'[data-act=delay][data-v="{d}"]')
         tom.click('[data-act=saverdv]')
@@ -91,11 +91,16 @@ with sync_playwright() as p:
     labs = [eric.locator('.tile .lab').nth(i).inner_text() for i in range(3)]
     assert [l.lower() for l in labs] == ['prochain', 'ensuite', 'dernière chance'], labs
     lefts = [eric.locator('.tile .left').nth(i).inner_text() for i in range(3)]
-    assert lefts[0] == 'dans 15 min' and lefts[1] == 'dans 30 min' and lefts[2].startswith('dans 1 h'), lefts
-    eric.click('.actions [data-act=newrdv]')
-    expect(eric.locator('.toast', has_text='3 places')).to_be_visible()
-    expect(eric.locator('.ff-pin')).to_have_count(3)
-    step('3 RDV maximum, ordre vert/jaune/rouge respecté')
+    assert lefts == ['dans 15 min', 'dans 30 min', 'dans 45 min'], lefts
+    expect(eric.locator('.more')).to_contain_text('+ 1 autre RDV plus tard')
+    expect(eric.locator('.ff-pin')).to_have_count(4)
+    eric.click('.more')
+    expect(eric.locator('.sheet .li')).to_have_count(4)
+    eric.screenshot(path=f'{OUT}/3b-tous-les-rdv.png')
+    eric.locator('.sheet .li').nth(3).click()
+    expect(eric.locator('.sheet')).to_contain_text('Plus tard')
+    eric.click('.sheet [data-act=close]')
+    step('plus de 3 RDV : les 3 prochains en vert/jaune/rouge, les suivants dans "voir tous les RDV"')
 
     # 7. Statut rapide
     tom.click('[data-act=status][data-v="J\'ai faim"]')
@@ -184,15 +189,17 @@ with sync_playwright() as p:
     eric.click('.sheet [data-act=close]')
     step('position refusée : alerte chez l\'ami + visible dans la liste des amis')
 
+    first_time = eric.locator('.tile .h').first.inner_text()
     # 11. Un RDV passé disparaît et libère une place (on avance l'horloge d'Eric de 21 min)
     eric.evaluate("document.querySelectorAll('.toast').forEach(t => t.remove())")
     eric.clock.fast_forward('21:00')
     eric.wait_for_timeout(1500)
-    expect(eric.locator('.tile:not(.empty)')).to_have_count(2, timeout=70000)
+    expect(eric.locator('.more')).to_have_count(0, timeout=70000)
+    expect(eric.locator('.tile:not(.empty)')).to_have_count(3)
     expect(eric.locator('.tile .lab').first).to_have_text(re.compile('prochain', re.I))
-    expect(eric.locator('.tile.empty')).to_have_count(1)
+    expect(eric.locator('.tile .h').first).not_to_have_text(first_time)
     expect(eric.locator('#tbanner .tban')).to_have_count(0)  # la livraison n'est plus affichée après 15 min
-    step('RDV dépassé annulé, place libérée, les autres remontent')
+    step('RDV dépassé annulé, les suivants remontent (le 4e entre dans les dalles)')
 
     eric.screenshot(path=f'{OUT}/7-ecran-principal.png')
     assert not errors, errors

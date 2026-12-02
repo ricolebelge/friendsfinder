@@ -18,7 +18,8 @@ export const OFFLINE_BBOX = { south: 12.944, west: 101.012, north: 12.960, east:
 export const OFFLINE_ZOOMS = [15, 16, 17];
 
 export const RULES = {
-  maxRdv: 3,
+  shownRdv: 3, // 3 dalles affichées : les 3 prochains RDV
+  maxRdv: 12, // nombre maximum de RDV à venir
   rdvDelays: [15, 30, 45, 60], // minutes
   rdvGraceMin: 5, // un RDV reste affiché "C'est l'heure" 5 min puis disparaît
   sendMinIntervalMs: 2 * 60 * 1000, // au plus un envoi toutes les 2 min en mouvement
