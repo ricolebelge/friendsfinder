@@ -6,6 +6,11 @@
 // Les collections vivent sous sessions/{sid}/{coll}/{id}.
 
 import { firebaseConfig } from './config.js';
+import { initializeApp } from 'firebase/app';
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+  collection, doc, onSnapshot, setDoc, deleteDoc
+} from 'firebase/firestore';
 
 export async function openStore(sid) {
   const mockUrl = new URLSearchParams(location.search).get('mock');
@@ -16,17 +21,18 @@ export async function openStore(sid) {
   return openFirestore(sid);
 }
 
-async function openFirestore(sid) {
-  const { initializeApp } = await import('firebase/app');
-  const {
-    initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-    collection, doc, onSnapshot, setDoc, deleteDoc
-  } = await import('firebase/firestore');
-
+let db = null;
+function getDb() {
+  if (db) return db;
   const app = initializeApp(firebaseConfig);
-  const db = initializeFirestore(app, {
+  db = initializeFirestore(app, {
     localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
   });
+  return db;
+}
+
+async function openFirestore(sid) {
+  const db = getDb();
 
   return {
     watch(coll, cb) {
@@ -37,10 +43,12 @@ async function openFirestore(sid) {
       }, (err) => console.error('Firestore', coll, err));
     },
     set(coll, id, data, merge = true) {
-      return setDoc(doc(db, 'sessions', sid, coll, id), data, { merge });
+      setDoc(doc(db, 'sessions', sid, coll, id), data, { merge }).catch((e) => console.error('Firestore', coll, e));
+      return Promise.resolve();
     },
     del(coll, id) {
-      return deleteDoc(doc(db, 'sessions', sid, coll, id));
+      deleteDoc(doc(db, 'sessions', sid, coll, id)).catch((e) => console.error('Firestore', coll, e));
+      return Promise.resolve();
     }
   };
 }
