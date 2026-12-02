@@ -482,7 +482,7 @@ function initMap() {
     maxZoom: 19, attribution: '&copy; OpenStreetMap'
   }).addTo(S.map);
   S.map.on('click', (e) => {
-    if (S.sheet && S.sheet.type === 'new') { S.newPin = { lat: e.latlng.lat, lng: e.latlng.lng }; renderNewPin(); }
+    if (isPlacing()) { S.newPin = { lat: e.latlng.lat, lng: e.latlng.lng }; renderNewPin(); }
   });
 }
 
@@ -543,7 +543,7 @@ function renderMarkers() {
 
 function renderNewPin() {
   if (S.newMk) { S.newMk.remove(); S.newMk = null; }
-  if (S.newPin && S.sheet && S.sheet.type === 'new') {
+  if (S.newPin && isPlacing()) {
     S.newMk = L.marker([S.newPin.lat, S.newPin.lng], { icon: icon('<div class="ff-pin new"><b>+</b></div>'), zIndexOffset: 2000 }).addTo(S.map);
   }
 }
@@ -673,10 +673,10 @@ document.addEventListener('click', (e) => {
     case 'saverdv': saveRdv(); break;
     case 'status': doStatus(v); break;
     case 'hot': doHot(); break;
-    case 'places': openSheet({ type: 'places' }); break;
+    case 'places': S.newPin = defaultPin(); openSheet({ type: 'places' }); break;
     case 'saveplace': savePlace(v); break;
     case 'delplace': S.store.set('meta', 'places', { [v]: null }); if (S.meta.places) S.meta.places[v] = null; renderMarkers(); renderSheet(); break;
-    case 'showplace': { const pl = (S.meta.places || {})[v]; closeSheet(); if (pl) S.map.setView([pl.lat, pl.lng], 17); break; }
+    case 'showplace': { const pl = (S.meta.places || {})[v]; if (pl) S.map.setView([pl.lat, pl.lng], 17); break; }
     case 'showhot': closeSheet(); focusHot(v); break;
     case 'helpok': sendSos(); break;
     case 'sos': openSheet({ type: 'sos' }); break;
@@ -800,9 +800,17 @@ function focusHot(id) {
   const m = S.members[id];
   if (m && m.hotLat != null) S.map.setView([m.hotLat, m.hotLng], 17);
 }
+// Modes où l'on place un pin sur la carte : la carte reste visible au-dessus du panneau.
+const isPlacing = () => !!(S.sheet && (S.sheet.type === 'new' || S.sheet.type === 'places'));
+function defaultPin() {
+  const c = S.map.getCenter();
+  return S.myPos ? { lat: S.myPos.lat, lng: S.myPos.lng } : { lat: c.lat, lng: c.lng };
+}
+
 function savePlace(kind) {
-  if (!S.myPos) { toast(tr('no_pos_place')); return; }
-  const pl = { lat: S.myPos.lat, lng: S.myPos.lng, by: S.uid, byName: S.me.pseudo, at: now() };
+  const at = S.newPin || (S.myPos && { lat: S.myPos.lat, lng: S.myPos.lng });
+  if (!at) { toast(tr('no_pos_place')); return; }
+  const pl = { lat: at.lat, lng: at.lng, by: S.uid, byName: S.me.pseudo, at: now() };
   S.store.set('meta', 'places', { [kind]: pl });
   S.meta.places = { ...(S.meta.places || {}), [kind]: pl };
   renderMarkers(); renderSheet();
@@ -941,7 +949,7 @@ function renderSheet() {
   const banner = $('#banner'); if (banner) banner.classList.toggle('hidden', !(s && s.type === 'new'));
   // Pose d'un RDV : on masque tout sauf la carte pour qu'elle reste visible au-dessus du panneau, même sur petit écran.
   const app = $('.app');
-  const placing = !!(s && s.type === 'new');
+  const placing = isPlacing();
   if (app && app.classList.contains('placing') !== placing) {
     app.classList.toggle('placing', placing);
     if (S.map) setTimeout(() => {
@@ -987,17 +995,16 @@ function renderSheet() {
       <button class="btn small ghost" data-act="newsession">${tr('change_session')}</button>
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'places') {
-    const blocks = PLACES.map(([kind, label]) => {
+    mask = false;
+    const blocks = PLACES.map(([kind, label, letter]) => {
       const pl = (S.meta.places || {})[kind];
-      if (!pl || pl.lat == null) {
-        return `<div class="placebox"><b>${label}</b><p class="note" style="margin:4px 0 8px">${tr('not_saved')}</p>
-          <button class="btn small" data-act="saveplace" data-v="${kind}">${tr('save_here')}</button></div>`;
-      }
-      return `<div class="placebox"><b>${label}</b><p class="note" style="margin:4px 0 8px">${tr('saved_by', { n: esc(pl.by === S.uid ? tr('me_lc') : pl.byName), h: hhmm(pl.at) })}</p>
-        <div class="row"><button class="btn small ghost" data-act="showplace" data-v="${kind}">${tr('see_map')}</button><a class="btn small ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${directions(pl)}" target="_blank" rel="noopener">${tr('walk_there')}</a></div>
-        <div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="saveplace" data-v="${kind}">${tr('replace_pos')}</button><button class="btn small ghost" data-act="delplace" data-v="${kind}">${tr('delete')}</button></div></div>`;
+      const saved = pl && pl.lat != null;
+      return `<div class="placebox compact"><div style="display:flex;align-items:center;gap:8px"><span class="pl-letter">${letter}</span><b style="flex:1">${label}</b>
+          <span class="note" style="margin:0">${saved ? tr('saved_by', { n: esc(pl.by === S.uid ? tr('me_lc') : pl.byName), h: hhmm(pl.at) }) : tr('not_saved')}</span></div>
+        <div class="row" style="margin-top:8px"><button class="btn small ${saved ? 'ghost' : ''}" data-act="saveplace" data-v="${kind}">${saved ? tr('replace_pin') : tr('save_pin')}</button>
+        ${saved ? `<button class="btn small ghost" data-act="showplace" data-v="${kind}">${tr('see')}</button><a class="btn small ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${directions(pl)}" target="_blank" rel="noopener">${tr('walk_there')}</a><button class="btn small ghost" data-act="delplace" data-v="${kind}" aria-label="${tr('delete')}">✕</button>` : ''}</div></div>`;
     }).join('');
-    body = `<h2>${tr('taxi_btn')}</h2><p class="note">${tr('places_note')}</p>
+    body = `<h2>${tr('taxi_btn')}</h2><p class="note" style="margin:0">${tr('places_pin_note')}</p>
       ${blocks}<button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'rdvlist') {
     const rows = activeRdvs().map((r, i) => {
@@ -1091,12 +1098,12 @@ function renderSheet() {
   }
   const keep = $('#repere') ? $('#repere').value : null;
   rootEl.innerHTML = `${mask ? '<div class="sheet-back" data-act="close"></div>' : ''}<div class="sheet ${mask ? '' : 'nomask'}" role="dialog">${body}</div>`;
-  if (s.type === 'new') {
+  if (isPlacing()) {
     const sh = $('.sheet'), app = $('.app');
     if (sh && app) { app.style.setProperty('--sheet-h', sh.offsetHeight + 'px'); setTimeout(() => S.map && S.map.invalidateSize(), 0); }
   }
   if (keep !== null && $('#repere')) $('#repere').value = keep;
-  if (s.type === 'new') renderNewPin();
+  if (isPlacing()) renderNewPin();
 }
 
 // ---------- Alertes ----------
@@ -1129,7 +1136,7 @@ function toast(text, opt = {}) {
   btns[btns.length - 1].addEventListener('click', () => el.remove());
   box.prepend(el);
   while (box.children.length > 3) box.lastChild.remove();
-  if (!opt.sticky) setTimeout(() => el.remove(), 6000);
+  if (!opt.sticky) setTimeout(() => el.remove(), opt.color || opt.urgent ? 6000 : 3000);
   if (opt.color || opt.urgent) { beep(opt.urgent); if (navigator.vibrate) navigator.vibrate(opt.urgent ? [300, 100, 300, 100, 300] : 200); }
 }
 

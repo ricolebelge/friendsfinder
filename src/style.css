@@ -155,3 +155,8 @@ button { cursor: pointer; color: inherit; }
 .sheet.nomask h2 { font-size: 18px; }
 .sheet.nomask .field input { height: 44px; }
 .sheet.nomask .chip { height: 42px; }
+
+.placebox.compact { padding: 10px; }
+.placebox.compact .row .btn { height: 40px; font-size: 13px; padding: 0 8px; }
+.placebox.compact .row .btn[data-act=delplace] { flex: 0 0 44px; }
+.pl-letter { width: 24px; height: 24px; border-radius: 6px; background: #7DD3FC; color: var(--bg); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none; }

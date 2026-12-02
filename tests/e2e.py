@@ -141,6 +141,7 @@ with sync_playwright() as p:
     tom.click('[data-act=saveplace][data-v=taxi]')
     expect(tom.locator('.sheet .placebox', has_text='Dépose taxi')).to_contain_text('Enregistré par moi')
     tom.click('.sheet [data-act=close]')
+    expect(tom.locator('.actions')).to_be_visible()  # la mise en page normale revient
     expect(eric.locator('.ff-place', has_text='Dépose taxi')).to_be_visible()
     eric.click('[data-act=places]')
     box = eric.locator('.sheet .placebox', has_text='Dépose taxi')

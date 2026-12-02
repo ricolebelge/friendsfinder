@@ -30,7 +30,7 @@ const fr = {
   ping_sent: "Demande envoyée : les positions arrivent dès que chacun ouvre l'appli",
   max_rdv: "Déjà {n} RDV prévus : attends qu'un RDV soit passé ou supprime-en un", max_rdv_short: 'Déjà {n} RDV prévus', rdv_set: 'RDV posé à {h}',
   no_pos_hot: "Position inconnue : impossible d'indiquer où tu es", hot_sent: 'Tout le monde sait que le set est top ici !',
-  no_pos_place: 'Position inconnue : active la localisation pour enregistrer ce lieu', place_saved: '{p} : enregistré à ta position',
+  no_pos_place: 'Position inconnue : active la localisation pour enregistrer ce lieu', place_saved: '{p} : enregistré, visible par tout le groupe',
   sos_counts: (c, k) => `${c} arrive${c > 1 ? 'nt' : ''} · ${k} ne ${k > 1 ? 'savent' : 'sait'} pas venir`,
   sos_mine_banner: 'Ton SOS est en cours', sos_from: 'SOS de {n}',
   meet_rdv: 'RDV de {h} ({r})', meet_me: 'Là où je suis', meet_at: 'Là où est {n}',
@@ -58,7 +58,7 @@ const fr = {
   tour_title: 'Tournée', no_tour: 'Pas de tournée en cours.', open_tour: 'Je vais au bar : ouvrir une tournée', to_order: 'À commander :', nobody_ordered: "Personne n'a encore commandé.",
   meet_title: 'On se retrouve', meet_rdv_chip: 'RDV {h}', tour_open_note: 'Commande en cours · se ferme seule dans {m} min',
   ordered_btn: "Commandé, j'arrive avec la commande", cancel_tour: 'Annuler la tournée', coming_title_me: "J'arrive avec la commande", coming_title: '{n} arrive avec la commande', ordered_at: 'Commandé à {h}',
-  lang_title: 'Langue', bat_label: 'batterie {p} %', charging: 'en charge', claim_title: 'Tu étais déjà dans la session ?', claim_note: 'Nouveau téléphone ou autre navigateur : touche ton nom pour reprendre ta place.', claim_btn: "C'est moi", paste_title: "Déjà invité ? Colle le lien d'invitation", paste_err: "Ce n'est pas un lien d'invitation Friendsfinder.", ended_title: 'Session terminée', ended_note: 'Aucune activité depuis plus de 24 h (dernière : {d}).', new_session: 'Créer une nouvelle session', reopen: 'Rouvrir cette session', change_session: 'Changer de session', recent_sessions: 'Mes sessions récentes', guide_title: "Mode d'emploi", guide_link: 'Comment ça marche ?', guide_aria: "Mode d'emploi", got_it: "C'est parti !", online_now: 'en ligne', offline_short: 'hors ligne', offline_seen: 'hors ligne · vu il y a {a}', pos_ago: 'position : il y a {a}',
+  lang_title: 'Langue', places_pin_note: 'Le pin blanc est sur ta position : touche la carte pour le déplacer, puis enregistre.', save_pin: 'Enregistrer au pin', replace_pin: 'Déplacer au pin', bat_label: 'batterie {p} %', charging: 'en charge', claim_title: 'Tu étais déjà dans la session ?', claim_note: 'Nouveau téléphone ou autre navigateur : touche ton nom pour reprendre ta place.', claim_btn: "C'est moi", paste_title: "Déjà invité ? Colle le lien d'invitation", paste_err: "Ce n'est pas un lien d'invitation Friendsfinder.", ended_title: 'Session terminée', ended_note: 'Aucune activité depuis plus de 24 h (dernière : {d}).', new_session: 'Créer une nouvelle session', reopen: 'Rouvrir cette session', change_session: 'Changer de session', recent_sessions: 'Mes sessions récentes', guide_title: "Mode d'emploi", guide_link: 'Comment ça marche ?', guide_aria: "Mode d'emploi", got_it: "C'est parti !", online_now: 'en ligne', offline_short: 'hors ligne', offline_seen: 'hors ligne · vu il y a {a}', pos_ago: 'position : il y a {a}',
   'st:Je suis plein': 'Je suis plein', "st:J'ai faim": "J'ai faim", 'st:Fatigué': 'Fatigué', 'st:Au bar': 'Au bar', 'st:Toilettes': 'Toilettes', 'st:Batterie faible': 'Batterie faible', 'st:Je rentre': 'Je rentre', 'st:SOS': 'SOS'
 };
 
@@ -89,7 +89,7 @@ const en = {
   ping_sent: 'Request sent: locations arrive as soon as each person opens the app',
   max_rdv: 'Already {n} meetups planned: wait for one to pass or delete one', max_rdv_short: 'Already {n} meetups planned', rdv_set: 'Meetup set for {h}',
   no_pos_hot: "Location unknown: can't show where you are", hot_sent: 'Everyone knows the set is great here!',
-  no_pos_place: 'Location unknown: turn on location to save this place', place_saved: '{p}: saved at your location',
+  no_pos_place: 'Location unknown: turn on location to save this place', place_saved: '{p}: saved, visible to the whole group',
   sos_counts: (c, k) => `${c} coming · ${k} can't come`,
   sos_mine_banner: 'Your SOS is active', sos_from: 'SOS from {n}',
   meet_rdv: 'Meetup at {h} ({r})', meet_me: 'Where I am', meet_at: 'Where {n} is',
@@ -117,7 +117,7 @@ const en = {
   tour_title: 'Round', no_tour: 'No round in progress.', open_tour: "I'm going to the bar: start a round", to_order: 'To order:', nobody_ordered: 'Nobody has ordered yet.',
   meet_title: 'Meet at', meet_rdv_chip: 'Meetup {h}', tour_open_note: 'Order in progress · closes automatically in {m} min',
   ordered_btn: "Ordered, I'm coming with the drinks", cancel_tour: 'Cancel the round', coming_title_me: "I'm coming with the order", coming_title: '{n} is coming with the order', ordered_at: 'Ordered at {h}',
-  lang_title: 'Language', bat_label: 'battery {p}%', charging: 'charging', claim_title: 'Already in the session?', claim_note: 'New phone or another browser: tap your name to take your place back.', claim_btn: "That's me", paste_title: 'Already invited? Paste the invite link', paste_err: "That's not a Friendsfinder invite link.", ended_title: 'Session ended', ended_note: 'No activity for more than 24 h (last: {d}).', new_session: 'Create a new session', reopen: 'Reopen this session', change_session: 'Switch session', recent_sessions: 'My recent sessions', guide_title: 'How it works', guide_link: 'How does it work?', guide_aria: 'How it works', got_it: "Let's go!", online_now: 'online', offline_short: 'offline', offline_seen: 'offline · seen {a} ago', pos_ago: 'location: {a} ago',
+  lang_title: 'Language', places_pin_note: 'The white pin is on your location: tap the map to move it, then save.', save_pin: 'Save at the pin', replace_pin: 'Move to the pin', bat_label: 'battery {p}%', charging: 'charging', claim_title: 'Already in the session?', claim_note: 'New phone or another browser: tap your name to take your place back.', claim_btn: "That's me", paste_title: 'Already invited? Paste the invite link', paste_err: "That's not a Friendsfinder invite link.", ended_title: 'Session ended', ended_note: 'No activity for more than 24 h (last: {d}).', new_session: 'Create a new session', reopen: 'Reopen this session', change_session: 'Switch session', recent_sessions: 'My recent sessions', guide_title: 'How it works', guide_link: 'How does it work?', guide_aria: 'How it works', got_it: "Let's go!", online_now: 'online', offline_short: 'offline', offline_seen: 'offline · seen {a} ago', pos_ago: 'location: {a} ago',
   'st:Je suis plein': "I'm wasted", "st:J'ai faim": "I'm hungry", 'st:Fatigué': 'Tired', 'st:Au bar': 'At the bar', 'st:Toilettes': 'Toilets', 'st:Batterie faible': 'Low battery', 'st:Je rentre': 'Heading home', 'st:SOS': 'SOS'
 };
 
@@ -148,7 +148,7 @@ const es = {
   ping_sent: 'Petición enviada: las ubicaciones llegan cuando cada uno abre la app',
   max_rdv: 'Ya hay {n} quedadas: espera a que pase una o elimina una', max_rdv_short: 'Ya hay {n} quedadas', rdv_set: 'Quedada creada a las {h}',
   no_pos_hot: 'Ubicación desconocida: no se puede indicar dónde estás', hot_sent: '¡Todos saben que el set está brutal aquí!',
-  no_pos_place: 'Ubicación desconocida: activa la ubicación para guardar este lugar', place_saved: '{p}: guardado en tu ubicación',
+  no_pos_place: 'Ubicación desconocida: activa la ubicación para guardar este lugar', place_saved: '{p}: guardado, visible para todo el grupo',
   sos_counts: (c, k) => `${c} ${c > 1 ? 'vienen' : 'viene'} · ${k} no ${k > 1 ? 'pueden' : 'puede'} ir`,
   sos_mine_banner: 'Tu SOS está activo', sos_from: 'SOS de {n}',
   meet_rdv: 'Quedada de las {h} ({r})', meet_me: 'Donde estoy', meet_at: 'Donde está {n}',
@@ -176,7 +176,7 @@ const es = {
   tour_title: 'Ronda', no_tour: 'No hay ronda en curso.', open_tour: 'Voy a la barra: abrir una ronda', to_order: 'Para pedir:', nobody_ordered: 'Nadie ha pedido aún.',
   meet_title: 'Nos vemos en', meet_rdv_chip: 'Quedada {h}', tour_open_note: 'Pedido en curso · se cierra solo en {m} min',
   ordered_btn: 'Pedido hecho, voy con las bebidas', cancel_tour: 'Cancelar la ronda', coming_title_me: 'Voy con el pedido', coming_title: '{n} llega con el pedido', ordered_at: 'Pedido a las {h}',
-  lang_title: 'Idioma', bat_label: 'batería {p} %', charging: 'cargando', claim_title: '¿Ya estabas en la sesión?', claim_note: 'Nuevo teléfono u otro navegador: toca tu nombre para recuperar tu sitio.', claim_btn: 'Soy yo', paste_title: '¿Ya invitado? Pega el enlace de invitación', paste_err: 'No es un enlace de invitación de Friendsfinder.', ended_title: 'Sesión terminada', ended_note: 'Sin actividad desde hace más de 24 h (última: {d}).', new_session: 'Crear una sesión nueva', reopen: 'Reabrir esta sesión', change_session: 'Cambiar de sesión', recent_sessions: 'Mis sesiones recientes', guide_title: 'Cómo funciona', guide_link: '¿Cómo funciona?', guide_aria: 'Cómo funciona', got_it: '¡Vamos!', online_now: 'en línea', offline_short: 'desconectado', offline_seen: 'desconectado · visto hace {a}', pos_ago: 'ubicación: hace {a}',
+  lang_title: 'Idioma', places_pin_note: 'El pin blanco está en tu ubicación: toca el mapa para moverlo y guarda.', save_pin: 'Guardar en el pin', replace_pin: 'Mover al pin', bat_label: 'batería {p} %', charging: 'cargando', claim_title: '¿Ya estabas en la sesión?', claim_note: 'Nuevo teléfono u otro navegador: toca tu nombre para recuperar tu sitio.', claim_btn: 'Soy yo', paste_title: '¿Ya invitado? Pega el enlace de invitación', paste_err: 'No es un enlace de invitación de Friendsfinder.', ended_title: 'Sesión terminada', ended_note: 'Sin actividad desde hace más de 24 h (última: {d}).', new_session: 'Crear una sesión nueva', reopen: 'Reabrir esta sesión', change_session: 'Cambiar de sesión', recent_sessions: 'Mis sesiones recientes', guide_title: 'Cómo funciona', guide_link: '¿Cómo funciona?', guide_aria: 'Cómo funciona', got_it: '¡Vamos!', online_now: 'en línea', offline_short: 'desconectado', offline_seen: 'desconectado · visto hace {a}', pos_ago: 'ubicación: hace {a}',
   'st:Je suis plein': 'Voy pedo', "st:J'ai faim": 'Tengo hambre', 'st:Fatigué': 'Cansado', 'st:Au bar': 'En la barra', 'st:Toilettes': 'Baño', 'st:Batterie faible': 'Batería baja', 'st:Je rentre': 'Me voy a casa', 'st:SOS': 'SOS'
 };
 
