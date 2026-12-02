@@ -243,7 +243,7 @@ function startApp() {
   S.started = true;
   root.innerHTML = `<div class="app">
     <div class="top">
-      <div style="min-width:0"><div class="title">Friendsfinder</div><div class="meta" id="top-meta"></div></div>
+      <div style="min-width:0"><div class="title">Friendsfinder</div><button class="meta linkbtn" id="top-meta" data-act="members"></button></div>
       <div style="display:flex;gap:8px;align-items:center">
         <button class="iconbtn" data-act="invite" aria-label="Inviter des amis"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/></svg></button>
         <div class="clock"><span>Maintenant</span><b id="clock"></b></div>
@@ -289,7 +289,7 @@ function renderTop() {
   const online = ms.filter((m) => m.posAt && m.posAt > now() - 10 * MIN).length;
   const name = (S.meta.info && S.meta.info.name) || '';
   const el = $('#top-meta');
-  if (el) el.textContent = `${name} · ${ms.length} ami${ms.length > 1 ? 's' : ''} · ${online} en ligne`;
+  if (el) el.textContent = `${name ? name + ' · ' : ''}${ms.length} ami${ms.length > 1 ? 's' : ''} · ${online} en ligne`;
   const c = $('#clock'); if (c) c.textContent = hhmm(now());
 }
 
@@ -321,7 +321,8 @@ function renderStatuses() {
 
 function renderNet() {
   const el = $('#net'); if (!el) return;
-  if (S.geoError) { el.textContent = S.geoError; el.className = 'netstate off'; return; }
+  if (S.geoError) { el.textContent = S.geoError; el.className = 'netstate off'; el.dataset.act = 'retrygeo'; return; }
+  delete el.dataset.act;
   if (!navigator.onLine) { el.textContent = 'Hors réseau : les envois partiront au retour du réseau'; el.className = 'netstate off'; return; }
   el.textContent = lsGet('ff:tiles') ? 'En ligne · carte hors ligne prête' : 'En ligne';
   el.className = 'netstate';
@@ -400,7 +401,12 @@ function startGeo() {
 }
 
 function onGeoErr(err) {
-  if (err.code === 1) S.geoError = 'Position refusée : autorise-la dans les réglages';
+  if (err.code === 1) {
+    if (!S.geoError || !S.geoError.startsWith('Position refusée')) {
+      toast("Ta position est bloquée : tes amis ne te voient pas sur la carte. Autorise la localisation pour ce site dans ton navigateur (icône à gauche de l'adresse) et dans les réglages du téléphone, puis recharge la page.", { urgent: true, sticky: true });
+    }
+    S.geoError = 'Position refusée : touche ici pour réessayer';
+  }
   else if (!S.myPos) S.geoError = 'Recherche de la position...';
   renderNet();
 }
@@ -454,6 +460,9 @@ document.addEventListener('click', (e) => {
     case 'create': doCreate(); break;
     case 'join': doJoin(); break;
     case 'invite': openSheet({ type: 'invite' }); break;
+    case 'members': openSheet({ type: 'members' }); break;
+    case 'focus': closeSheet(); focusMember(v); break;
+    case 'retrygeo': S.geoError = null; renderNet(); sendPositionNow(); break;
     case 'center': if (S.myPos) S.map.setView([S.myPos.lat, S.myPos.lng], 17); else S.map.setView([VENUE.lat, VENUE.lng], VENUE.zoom); break;
     case 'ping': doPing(); break;
     case 'newrdv': openNewRdv(); break;
@@ -584,6 +593,17 @@ function renderSheet() {
       <div class="linkbox">${esc(inviteUrl())}</div>
       <div class="row"><button class="btn" data-act="share">Partager</button><button class="btn ghost" data-act="copy">Copier</button></div>
       <p class="note">Astuce : ajoute l'appli à l'écran d'accueil (menu Partager puis « Sur l'écran d'accueil » sur iPhone) pour l'ouvrir en un tap.</p>
+      <button class="btn small ghost" data-act="close">Fermer</button>`;
+  } else if (s.type === 'members') {
+    const rows = Object.entries(S.members).sort((a, b) => (b[1].posAt || 0) - (a[1].posAt || 0)).map(([uid, m]) => {
+      const isMe = uid === S.uid;
+      const status = m.status && m.statusAt > now() - RULES.statusTtlMin * MIN ? m.status : '';
+      const pos = isMe ? (S.myPos ? 'position envoyée' : (S.geoError || 'position en attente')) : (m.lat != null ? (ago(m.posAt) === 'maintenant' ? "vu à l'instant" : 'vu il y a ' + ago(m.posAt)) : 'position jamais reçue');
+      const can = !isMe && m.lat != null;
+      return `<button class="li" ${can ? `data-act="focus" data-v="${uid}"` : 'disabled'} style="border:none;color:inherit;text-align:left;width:100%"><span class="d" style="background:${esc(m.color)}"></span><span class="n">${esc(isMe ? 'Moi' : m.pseudo)}${status ? ' · ' + esc(status) : ''}</span><span class="v">${esc(pos)}</span></button>`;
+    }).join('');
+    body = `<h2>Les amis</h2><div class="list">${rows}</div>
+      <p class="note">« Position jamais reçue » : la personne doit autoriser la localisation pour ce site (navigateur et réglages du téléphone), puis rouvrir l'appli.</p>
       <button class="btn small ghost" data-act="close">Fermer</button>`;
   } else if (s.type === 'help') {
     body = `<h2>Besoin d'aide ?</h2><p class="note">Tout le groupe reçoit une alerte avec ta position.</p>
