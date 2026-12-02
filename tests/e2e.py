@@ -135,11 +135,28 @@ with sync_playwright() as p:
     eric.screenshot(path=f'{OUT}/6-commande-arrive.png')
     step('tournée : bandeau commande en cours, lieu de rendez-vous, "Commandé, j\'arrive"')
 
-    # 10. SOS
+    # 10. SOS : les autres répondent "J'arrive" ou "Je ne sais pas venir"
+    eric.evaluate("document.querySelectorAll('.toast').forEach(t => t.remove())")
     eric.click('[data-act=status][data-v="SOS"]')
     eric.click('[data-act=helpok]')
+    expect(eric.locator('.sheet h2')).to_have_text('Ton SOS est envoyé')
     expect(tom.locator('.toast.urgent', has_text="SOS de Eric")).to_be_visible()
-    step('SOS reçu')
+    expect(tom.locator('.sheet h2')).to_have_text('SOS de Eric')
+    tom.screenshot(path=f'{OUT}/9-sos-recu.png')
+    tom.click('[data-act=sosreply][data-v=come]')
+    expect(eric.locator('.toast', has_text='Tom arrive !')).to_be_visible()
+    expect(eric.locator('.sheet .li', has_text='Tom')).to_contain_text("J'arrive")
+    expect(eric.locator('#sosbanner .tban')).to_contain_text('1 arrive · 0 ne sait pas venir')
+    eric.screenshot(path=f'{OUT}/10-sos-envoye.png')
+    tom.click('[data-act=sosreply][data-v=cant]')
+    expect(eric.locator('.toast', has_text='Tom ne sait pas venir')).to_be_visible()
+    expect(eric.locator('#sosbanner .tban')).to_contain_text('0 arrive · 1 ne sait pas venir')
+    tom.click('.sheet [data-act=close]')
+    expect(tom.locator('#sosbanner .tban')).to_contain_text('SOS de Eric')
+    eric.click('[data-act=sosend]')
+    expect(tom.locator('.toast', has_text='Eric va bien : SOS terminé')).to_be_visible()
+    expect(tom.locator('#sosbanner .tban')).to_have_count(0)
+    step('SOS : réponses "J\'arrive" / "Je ne sais pas venir" vues par Eric, puis SOS terminé')
 
     # 10b. Un ami qui refuse la localisation : il est prévenu, et les autres le voient dans la liste
     cg = browser.new_context(**{**PHONE, 'permissions': []})

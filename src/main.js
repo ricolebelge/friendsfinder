@@ -187,9 +187,10 @@ function onData(coll, docs) {
   if (coll === 'members') detectMembers(prev, docs);
   if (coll === 'rdvs') detectRdvs(prev, docs);
   if (coll === 'meta') detectMeta(prev, docs);
-  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner();
+  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner();
+  if (coll === 'meta' && S.sheet && S.sheet.type === 'sos' && !sosActive()) S.sheet = null;
   if (coll === 'meta' && S.sheet && S.sheet.type === 'tournee' && prev.tournee && !prev.tournee.closed && !tourneeView()) S.sheet = null;
-  if (S.sheet && ['rdv', 'tournee'].includes(S.sheet.type)) renderSheet();
+  if (S.sheet && ['rdv', 'tournee', 'sos'].includes(S.sheet.type)) renderSheet();
   else if (!S.sheet) renderSheet();
 }
 
@@ -200,9 +201,7 @@ function detectMembers(prev, docs) {
     if (id === S.uid) continue;
     const p = prev[id] || {};
     if (m.status && fresh(m.statusAt) && m.statusAt !== p.statusAt) {
-      if (m.status === HELP) {
-        toast(`SOS de ${m.pseudo} !`, { color: m.color, urgent: true, sticky: true, btn: 'Voir', onBtn: () => focusMember(id) });
-      } else if (m.status !== BAR) {
+      if (m.status !== BAR && m.status !== HELP) {
         toast(`${m.pseudo} : ${m.status}`, { color: m.color });
       }
     }
@@ -225,6 +224,24 @@ function detectMeta(prev, docs) {
       lsSet(key, ping.at);
       sendPositionNow();
       toast(`${ping.byName} demande où vous êtes : ta position est envoyée`, { color: ping.byColor });
+    }
+  }
+  const sos = docs.sos, ps = prev.sos || {};
+  if (sos && sos.by !== S.uid && fresh(sos.at)) {
+    if (sos.at !== ps.at && !sos.ended) {
+      toast(`SOS de ${sos.byName} !`, { color: sos.byColor, urgent: true });
+      openSheet({ type: 'sos' });
+    }
+    if (sos.ended && !ps.ended && ps.at === sos.at) {
+      toast(`${sos.byName} va bien : SOS terminé`, { color: sos.byColor });
+    }
+  }
+  if (sos && sos.by === S.uid && sos.at === ps.at && !sos.ended) {
+    for (const [uid, r] of Object.entries(sos.replies || {})) {
+      const pr = (ps.replies || {})[uid];
+      if (uid !== S.uid && r && (!pr || pr.r !== r.r)) {
+        toast(r.r === 'come' ? `${r.pseudo} arrive !` : `${r.pseudo} ne sait pas venir`, { color: r.color, urgent: r.r === 'come' });
+      }
     }
   }
   const t = docs.tournee, pt = prev.tournee || {};
@@ -250,6 +267,7 @@ function startApp() {
       </div>
     </div>
     <div class="tiles" id="tiles"></div>
+    <div id="sosbanner"></div>
     <div id="tbanner"></div>
     <div class="mapwrap">
       <div id="map"></div>
@@ -266,10 +284,10 @@ function startApp() {
   <div class="toasts" id="toasts"></div>
   <div id="sheet-root"></div>`;
   initMap();
-  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderNet();
+  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderNet();
   startGeo();
   setInterval(tick, 1000);
-  setInterval(() => { renderMarkers(); renderTBanner(); cleanup(); heartbeat(); }, 20000);
+  setInterval(() => { renderMarkers(); renderTBanner(); renderSosBanner(); cleanup(); heartbeat(); }, 20000);
   addEventListener('online', renderNet);
   addEventListener('offline', renderNet);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sendPositionNow(); });
@@ -474,7 +492,20 @@ document.addEventListener('click', (e) => {
     case 'delay': S.delay = +v; renderSheet(); break;
     case 'saverdv': saveRdv(); break;
     case 'status': doStatus(v); break;
-    case 'helpok': setStatus(HELP); sendPositionNow(); closeSheet(); toast('SOS envoyé à tout le groupe avec ta position', { urgent: true }); break;
+    case 'helpok': sendSos(); break;
+    case 'sos': openSheet({ type: 'sos' }); break;
+    case 'sosreply': {
+      const reply = { pseudo: S.me.pseudo, color: S.me.color, r: v, at: now() };
+      S.store.set('meta', 'sos', { replies: { [S.uid]: reply } });
+      if (S.meta.sos) S.meta.sos.replies = { ...(S.meta.sos.replies || {}), [S.uid]: reply };
+      if (v === 'come') sendPositionNow();
+      renderSheet(); renderSosBanner(); break;
+    }
+    case 'sosend':
+      S.store.set('meta', 'sos', { ended: true, endedAt: now() });
+      if (S.meta.sos) S.meta.sos.ended = true;
+      setStatus(null); closeSheet(); renderSosBanner(); toast('SOS terminé, tout le monde est prévenu'); break;
+    case 'showsos': { const a = sosActive(); closeSheet(); if (a) { const p = sosPos(a); if (p.lat != null) S.map.setView([p.lat, p.lng], 17); } break; }
     case 'drink': pickDrink(v); break;
     case 'opentournee': openTournee(); break;
     case 'tournee': openSheet({ type: 'tournee' }); break;
@@ -505,7 +536,7 @@ function doPing() {
 }
 
 function doStatus(v) {
-  if (v === HELP) { openSheet({ type: 'help' }); return; }
+  if (v === HELP) { const a = sosActive(); openSheet({ type: a && a.by === S.uid ? 'sos' : 'help' }); return; }
   const mine = S.members[S.uid] || {};
   const active = mine.status && mine.statusAt > now() - RULES.statusTtlMin * MIN ? mine.status : null;
   if (v === BAR) {
@@ -559,6 +590,42 @@ function answerRdv(id, v) {
 function tourneeOpen() {
   const t = S.meta.tournee;
   return t && !t.closed && t.openedAt > now() - RULES.tourneeTtlMin * MIN ? t : null;
+}
+
+// ---------- SOS ----------
+function sosActive() {
+  const s = S.meta.sos;
+  return s && !s.ended && s.at > now() - 60 * MIN ? s : null;
+}
+function sosPos(s) {
+  if (s.by === S.uid && S.myPos) return S.myPos;
+  const m = S.members[s.by] || {};
+  return m.lat != null ? m : { lat: s.lat, lng: s.lng };
+}
+function sendSos() {
+  const s = { by: S.uid, byName: S.me.pseudo, byColor: S.me.color, at: now(), ended: false, replies: {},
+    lat: S.myPos ? S.myPos.lat : null, lng: S.myPos ? S.myPos.lng : null };
+  S.store.set('meta', 'sos', s, false);
+  S.meta = { ...S.meta, sos: s };
+  setStatus(HELP);
+  sendPositionNow();
+  openSheet({ type: 'sos' });
+  renderSosBanner();
+}
+function sosCounts(s) {
+  const r = Object.values(s.replies || {});
+  return { come: r.filter((x) => x.r === 'come').length, cant: r.filter((x) => x.r === 'cant').length };
+}
+function renderSosBanner() {
+  const el = $('#sosbanner'); if (!el) return;
+  const s = sosActive();
+  if (!s) { el.innerHTML = ''; return; }
+  const c = sosCounts(s), isMine = s.by === S.uid;
+  const mine = ((s.replies || {})[S.uid] || {}).r;
+  const line2 = `${c.come} arrive${c.come > 1 ? 'nt' : ''} · ${c.cant} ne ${c.cant > 1 ? 'savent' : 'sait'} pas venir`;
+  const go = isMine ? 'Voir' : (mine ? 'Voir' : 'Répondre');
+  el.innerHTML = `<button class="tban sos" data-act="sos"><span class="d" style="background:${esc(s.byColor)}"></span>
+    <span class="tx"><b>${isMine ? 'Ton SOS est en cours' : 'SOS de ' + esc(s.byName)}</b><span>${line2}</span></span><span class="go">${go}</span></button>`;
 }
 
 // Tournée visible : en cours (on choisit les boissons) ou commandée (le livreur arrive), 15 min chacune.
@@ -658,6 +725,23 @@ function renderSheet() {
     body = `<h2>Les amis</h2><div class="list">${rows}</div>
       <p class="note">« Position jamais reçue » : la personne doit autoriser la localisation pour ce site (navigateur et réglages du téléphone), puis rouvrir l'appli.</p>
       <button class="btn small ghost" data-act="close">Fermer</button>`;
+  } else if (s.type === 'sos') {
+    const a = sosActive();
+    if (!a) { S.sheet = null; rootEl.innerHTML = ''; return; }
+    const isMine = a.by === S.uid;
+    const mine = ((a.replies || {})[S.uid] || {}).r;
+    const rows = Object.entries(a.replies || {}).sort((x, y) => (x[1].r === 'come' ? -1 : 1)).map(([uid, r]) =>
+      `<div class="li"><span class="d" style="background:${esc(r.color)}"></span><span class="n">${esc(uid === S.uid ? 'Moi' : r.pseudo)}</span><span class="v" style="color:${r.r === 'come' ? 'var(--green)' : 'var(--muted)'}">${r.r === 'come' ? "J'arrive" : 'Ne sait pas venir'}</span></div>`).join('');
+    body = isMine
+      ? `<div><h2 style="color:var(--red)">Ton SOS est envoyé</h2><p class="note">Envoyé il y a ${ago(a.at) === 'maintenant' ? "moins d'1 min" : ago(a.at)} avec ta position. Tes amis répondent ici.</p></div>
+        <div class="list">${rows || '<p class="note">En attente des réponses...</p>'}</div>
+        <button class="btn green" data-act="sosend">Je vais bien, arrêter le SOS</button>
+        <button class="btn small ghost" data-act="close">Fermer</button>`
+      : `<div><h2 style="color:var(--red)">SOS de ${esc(a.byName)}</h2><p class="note">Il y a ${ago(a.at) === 'maintenant' ? "moins d'1 min" : ago(a.at)} · réponds pour qu'il sache qui vient.</p></div>
+        <div class="row"><button class="btn ${mine === 'come' ? 'green' : 'ghost'}" data-act="sosreply" data-v="come">J'arrive</button><button class="btn ${mine === 'cant' ? '' : 'ghost'}" data-act="sosreply" data-v="cant">Je ne sais pas venir</button></div>
+        <button class="btn small ghost" data-act="showsos">Voir sur la carte</button>
+        <div class="list">${rows}</div>
+        <button class="btn small ghost" data-act="close">Fermer</button>`;
   } else if (s.type === 'help') {
     body = `<h2>Lancer un SOS ?</h2><p class="note">Tout le groupe reçoit une alerte avec ta position.</p>
       <button class="btn red" data-act="helpok">Envoyer le SOS</button><button class="btn small ghost" data-act="close">Annuler</button>`;
