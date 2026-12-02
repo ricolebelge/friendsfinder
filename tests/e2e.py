@@ -58,6 +58,21 @@ with sync_playwright() as p:
     expect(eric.locator('#top-meta')).to_contain_text('2 amis · 2 en ligne')
     step('positions partagées et affichées')
 
+    # 3b. Présence : Tom met l'appli en arrière-plan, puis revient
+    hide = "Object.defineProperty(document, 'hidden', {configurable: true, get: () => %s}); document.dispatchEvent(new Event('visibilitychange'))"
+    tom.evaluate(hide % 'true')
+    expect(eric.locator('#top-meta')).to_contain_text('2 amis · 1 en ligne')
+    expect(eric.locator('.ff-friend .lbl', has_text='Tom')).to_contain_text('hors ligne')
+    eric.click('#top-meta')
+    expect(eric.locator('.sheet .li', has_text='Tom')).to_contain_text("hors ligne · vu il y a")
+    expect(eric.locator('.sheet .pres.on')).to_have_count(1)
+    eric.screenshot(path=f'{OUT}/3c-presence.png')
+    eric.click('.sheet [data-act=close]')
+    tom.evaluate(hide % 'false')
+    expect(eric.locator('#top-meta')).to_contain_text('2 amis · 2 en ligne')
+    expect(eric.locator('.ff-friend .lbl', has_text='Tom')).not_to_contain_text('hors ligne')
+    step('présence : hors ligne dès que l\'appli passe en arrière-plan, en ligne au retour')
+
     # 4. Eric pose un RDV dans 15 min, Tom est prévenu
     eric.click('.actions [data-act=newrdv]')
     expect(eric.locator('#banner')).to_be_visible()
@@ -206,7 +221,7 @@ with sync_playwright() as p:
     eric.click('#top-meta')
     expect(eric.locator('.sheet .li', has_text='Guillaume')).to_contain_text('position jamais reçue')
     expect(eric.locator('.sheet .li', has_text='Guillaume')).to_contain_text('Je suis plein')
-    expect(eric.locator('.sheet .li', has_text='Tom')).to_contain_text(re.compile("vu (il y a|à l'instant)"))
+    expect(eric.locator('.sheet .li', has_text='Tom')).to_contain_text('en ligne')
     eric.screenshot(path=f'{OUT}/8-liste-amis.png')
     eric.click('.sheet [data-act=close]')
     step('position refusée : alerte chez l\'ami + visible dans la liste des amis')

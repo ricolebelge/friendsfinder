@@ -9,7 +9,10 @@ import { tr, trStatus, trDrink, LANG, LANGS, setLang } from './i18n.js';
 const COLORS = [
   ['Bleu', '#4EA8FF'], ['Rose', '#FF6FB5'], ['Orange', '#FF9F43'], ['Violet', '#A78BFA'],
   ['Turquoise', '#2DD4BF'], ['Citron', '#D9F99D'], ['Corail', '#FB7185'], ['Blanc', '#F2F2F5'],
-  ['Jaune', '#FDE047'], ['Vert', '#4ADE80'], ['Lavande', '#C4B5FD'], ['Ciel', '#7DD3FC']
+  ['Jaune', '#FDE047'], ['Vert', '#4ADE80'], ['Lavande', '#C4B5FD'], ['Ciel', '#7DD3FC'],
+  ['Ambre', '#F59E0B'], ['Emeraude', '#059669'], ['Indigo', '#6366F1'], ['Fuchsia', '#E879F9'],
+  ['Rouge', '#DC2626'], ['Brun', '#A16207'], ['Gris', '#94A3B8'], ['Marine', '#1E40AF'],
+  ['Pêche', '#FDBA74'], ['Olive', '#65A30D'], ['Sarcelle', '#0F766E'], ['Magenta', '#BE185D']
 ];
 const HELP = 'SOS';
 const BAR = 'Au bar';
@@ -312,7 +315,13 @@ function startApp() {
   setInterval(() => { renderMarkers(); renderTBanner(); renderSosBanner(); cleanup(); heartbeat(); }, 20000);
   addEventListener('online', renderNet);
   addEventListener('offline', renderNet);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) sendPositionNow(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) presence(false);
+    else { presence(true); sendPositionNow(); }
+  });
+  addEventListener('pagehide', () => presence(false));
+  presence(true);
+  setInterval(presenceTick, 15000);
   registerSW();
 }
 
@@ -326,7 +335,7 @@ function activeRdvs() {
 
 function renderTop() {
   const ms = Object.values(S.members);
-  const online = ms.filter((m) => m.posAt && m.posAt > now() - 10 * MIN).length;
+  const online = Object.entries(S.members).filter(([id, m]) => isOnline(id, m)).length;
   const name = (S.meta.info && S.meta.info.name) || '';
   const el = $('#top-meta');
   if (el) el.textContent = `${name ? name + ' · ' : ''}${tr('top_meta', ms.length, online)}`;
@@ -407,8 +416,9 @@ function renderMarkers() {
     if (pos.lat == null) continue;
     seen.add(id);
     const status = m.status && m.statusAt > now() - RULES.statusTtlMin * MIN ? m.status : '';
-    const stale = !isMe && (!pos.posAt || pos.posAt < now() - 30 * MIN);
-    const label = `${isMe ? tr('me') : esc(m.pseudo) + ' · ' + ago(pos.posAt)}${status ? ' · ' + esc(trStatus(status)) : ''}`;
+    const on = isOnline(id, m);
+    const stale = !isMe && !on;
+    const label = `${isMe ? tr('me') : esc(m.pseudo) + ' · ' + (on ? '' : tr('offline_short') + ' · ') + ago(pos.posAt)}${status ? ' · ' + esc(trStatus(status)) : ''}`;
     const html = `<div class="ff-friend ${isMe ? 'me' : ''} ${stale ? 'stale' : ''} ${status === HELP ? 'help' : ''}"><div class="dot" style="background:${esc(m.color)}"></div><div class="lbl">${label}</div></div>`;
     if (!S.mk[id]) S.mk[id] = L.marker([pos.lat, pos.lng], { icon: icon(html), zIndexOffset: isMe ? 1000 : 0, keyboard: false }).addTo(S.map);
     else { S.mk[id].setLatLng([pos.lat, pos.lng]); if (S.mk[id]._ffHtml !== html) S.mk[id].setIcon(icon(html)); }
@@ -491,10 +501,22 @@ function onPos(p) {
   renderMarkers(); renderNet();
 }
 
+// Présence : "en ligne" = appli ouverte au premier plan, signalée toutes les 2 min.
+const isOnline = (id, m) => id === S.uid || (m && m.online !== false && (m.lastSeen || m.posAt || 0) > now() - RULES.onlineWindowMs);
+function presence(online) {
+  if (!S.store || !S.me) return;
+  S.lastPresence = now();
+  S.store.set('members', S.uid, { online, lastSeen: now() });
+}
+function presenceTick() {
+  if (!document.hidden && (!S.lastPresence || now() - S.lastPresence >= RULES.presenceMs)) presence(true);
+}
+
 function sendPos() {
   if (!S.myPos || !S.store) return;
   S.lastSent = { lat: S.myPos.lat, lng: S.myPos.lng, t: now() };
-  S.store.set('members', S.uid, { lat: S.myPos.lat, lng: S.myPos.lng, acc: S.myPos.acc, posAt: now() });
+  S.lastPresence = now();
+  S.store.set('members', S.uid, { lat: S.myPos.lat, lng: S.myPos.lng, acc: S.myPos.acc, posAt: now(), online: true, lastSeen: now() });
 }
 
 function sendPositionNow() {
@@ -820,13 +842,20 @@ function renderSheet() {
     body = `<h2>${tr('lang_title')}</h2><div class="list">${LANGS.map(([code, flag, name]) => `<button class="li" data-act="lang" data-v="${code}" style="border:${code === LANG ? '2px solid var(--green)' : 'none'};color:inherit;width:100%;text-align:left;font-size:17px"><span style="font-size:24px">${flag}</span><span class="n">${name}</span></button>`).join('')}</div>
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'members') {
-    const rows = Object.entries(S.members).sort((a, b) => (b[1].posAt || 0) - (a[1].posAt || 0)).map(([uid, m]) => {
-      const isMe = uid === S.uid;
-      const status = m.status && m.statusAt > now() - RULES.statusTtlMin * MIN ? m.status : '';
-      const pos = isMe ? (S.myPos ? tr('pos_sent') : (S.geoError || tr('pos_waiting'))) : (m.lat != null ? (now() - m.posAt < MIN ? tr('seen_now') : tr('seen_ago', { a: ago(m.posAt) })) : tr('never_pos'));
-      const can = !isMe && m.lat != null;
-      return `<button class="li" ${can ? `data-act="focus" data-v="${uid}"` : 'disabled'} style="border:none;color:inherit;text-align:left;width:100%"><span class="d" style="background:${esc(m.color)}"></span><span class="n">${esc(isMe ? tr('me') : m.pseudo)}${status ? ' · ' + esc(trStatus(status)) : ''}</span><span class="v">${esc(pos)}</span></button>`;
-    }).join('');
+    const seenAt = (m) => m.lastSeen || m.posAt || 0;
+    const rows = Object.entries(S.members)
+      .sort((a, b) => (isOnline(b[0], b[1]) - isOnline(a[0], a[1])) || (seenAt(b[1]) - seenAt(a[1])))
+      .map(([uid, m]) => {
+        const isMe = uid === S.uid;
+        const on = isOnline(uid, m);
+        const status = m.status && m.statusAt > now() - RULES.statusTtlMin * MIN ? m.status : '';
+        const pos = isMe ? (S.myPos ? tr('pos_sent') : (S.geoError || tr('pos_waiting'))) : (m.lat != null ? tr('pos_ago', { a: now() - m.posAt < MIN ? tr('lt1') : ago(m.posAt) }) : tr('never_pos'));
+        const pres = on ? tr('online_now') : (seenAt(m) ? tr('offline_seen', { a: now() - seenAt(m) < MIN ? tr('lt1') : ago(seenAt(m)) }) : tr('offline_short'));
+        const can = !isMe && m.lat != null;
+        return `<button class="li" ${can ? `data-act="focus" data-v="${uid}"` : 'disabled'} style="border:none;color:inherit;text-align:left;width:100%"><span class="d" style="background:${esc(m.color)}"></span>
+          <span class="n" style="display:flex;flex-direction:column;gap:2px">${esc(isMe ? tr('me') : m.pseudo)}${status ? ' · ' + esc(trStatus(status)) : ''}<span class="note" style="font-weight:400">${esc(pos)}</span></span>
+          <span class="v pres ${on ? 'on' : ''}">${esc(pres)}</span></button>`;
+      }).join('');
     body = `<h2>${tr('members_title')}</h2><div class="list">${rows}</div>
       <p class="note">${tr('never_pos_note')}</p>
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;

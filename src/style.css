@@ -15,9 +15,9 @@ button { cursor: pointer; color: inherit; }
 .field { display: flex; flex-direction: column; gap: 8px; }
 .field label, .field .lab { font-size: 14px; font-weight: 600; }
 .field input { height: 52px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); padding: 0 16px; }
-.swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.swatch { height: 60px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: center; }
-.swatch span { width: 30px; height: 30px; border-radius: 50%; }
+.swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.swatch { height: 48px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); display: flex; align-items: center; justify-content: center; }
+.swatch span { width: 26px; height: 26px; border-radius: 50%; }
 .swatch.on { border: 3px solid var(--text); }
 .swatch:disabled { opacity: 0.25; cursor: not-allowed; }
 .btn { height: 52px; border-radius: 14px; border: none; background: var(--text); color: var(--bg); font-size: 16px; font-weight: 700; padding: 0 16px; }
@@ -137,3 +137,7 @@ button { cursor: pointer; color: inherit; }
 .flag { width: 44px; height: 36px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-size: 20px; line-height: 1; }
 .flag.on { border: 2px solid var(--green); }
 .flagbtn { font-size: 20px; }
+
+.pres { flex: none; font-size: 12px; }
+.pres.on { color: var(--green); font-weight: 600; }
+.pres.on::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 5px; }

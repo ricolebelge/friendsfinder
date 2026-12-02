@@ -27,5 +27,7 @@ export const RULES = {
   heartbeatMs: 5 * 60 * 1000, // sinon un rafraîchissement toutes les 5 min si l'appli est ouverte
   statusTtlMin: 45, // un statut s'efface après 45 min
   tourneeTtlMin: 15, // une tournée se ferme seule après 15 min
-  pingTtlMin: 10 // une demande "Où êtes-vous ?" est valable 10 min
+  pingTtlMin: 10, // une demande "Où êtes-vous ?" est valable 10 min
+  presenceMs: 2 * 60 * 1000, // l'appli ouverte signale sa présence toutes les 2 min
+  onlineWindowMs: 5 * 60 * 1000 // sans signal depuis 5 min, l'ami passe hors ligne
 };
