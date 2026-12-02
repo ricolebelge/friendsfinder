@@ -113,6 +113,28 @@ with sync_playwright() as p:
     expect(tom.locator('.toast', has_text='Eric demande où vous êtes')).to_be_visible()
     step('demande "Où êtes-vous ?" reçue')
 
+    # 8b. Lieux taxi / parking + "Set top ici"
+    tom.click('[data-act=places]')
+    tom.click('[data-act=saveplace][data-v=taxi]')
+    expect(tom.locator('.sheet .placebox', has_text='Dépose taxi')).to_contain_text('Enregistré par moi')
+    tom.click('.sheet [data-act=close]')
+    expect(eric.locator('.ff-place', has_text='Dépose taxi')).to_be_visible()
+    eric.click('[data-act=places]')
+    box = eric.locator('.sheet .placebox', has_text='Dépose taxi')
+    expect(box).to_contain_text('Enregistré par Tom')
+    href = box.locator('a').get_attribute('href')
+    assert 'destination=12.953' in href and 'travelmode=walking' in href, href
+    expect(eric.locator('.sheet .placebox', has_text='Parking')).to_contain_text('Pas encore enregistré')
+    eric.screenshot(path=f'{OUT}/8b-taxi-parking.png')
+    eric.click('.sheet [data-act=close]')
+    tom.click('[data-act=hot]')
+    expect(eric.locator('.toast', has_text='Tom : le set est top ici !')).to_be_visible()
+    expect(eric.locator('.ff-hot', has_text='Set top ici · Tom')).to_be_visible()
+    eric.screenshot(path=f'{OUT}/8c-set-top.png')
+    tom.click('[data-act=hot]')
+    expect(eric.locator('.ff-hot')).to_have_count(0)
+    step('dépose taxi partagée avec itinéraire + "Set top ici" annoncé et retiré')
+
     # 9. Tournée : bandeau "commande en cours", qui la prend, où on se retrouve
     tom.click('[data-act=status][data-v="Au bar"]')
     expect(tom.locator('.sheet h2')).to_have_text('Tournée de moi')

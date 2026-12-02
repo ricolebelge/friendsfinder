@@ -13,6 +13,8 @@ const COLORS = [
 const HELP = 'SOS';
 const BAR = 'Au bar';
 const STATUSES = ['Je suis plein', "J'ai faim", 'Fatigué', BAR, 'Toilettes', 'Batterie faible', 'Je rentre', HELP];
+const PLACES = [['taxi', 'Dépose taxi', 'T'], ['parking', 'Parking', 'P']];
+const HOT_TTL_MIN = 30;
 const BEERS = ['Petite bière', 'Grande bière'];
 const SOFTS = ['Coca', 'Fanta', 'Sprite', 'Eau plate', 'Eau pétillante', 'Red Bull'];
 const SPIRITS = ['Whisky', 'Vodka', 'Rhum'];
@@ -201,7 +203,7 @@ function onData(coll, docs) {
   renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner();
   if (coll === 'meta' && S.sheet && S.sheet.type === 'sos' && !sosActive()) S.sheet = null;
   if (coll === 'meta' && S.sheet && S.sheet.type === 'tournee' && prev.tournee && !prev.tournee.closed && !tourneeView()) S.sheet = null;
-  if (S.sheet && ['rdv', 'tournee', 'sos'].includes(S.sheet.type)) renderSheet();
+  if (S.sheet && ['rdv', 'tournee', 'sos', 'places'].includes(S.sheet.type)) renderSheet();
   else if (!S.sheet) renderSheet();
 }
 
@@ -211,8 +213,11 @@ function detectMembers(prev, docs) {
   for (const [id, m] of Object.entries(docs)) {
     if (id === S.uid) continue;
     const p = prev[id] || {};
+    if (m.hotAt && fresh(m.hotAt) && m.hotAt !== p.hotAt) {
+      toast(`${m.pseudo} : le set est top ici !`, { color: m.color, btn: 'Voir', onBtn: () => focusHot(id) });
+    }
     if (m.status && fresh(m.statusAt) && m.statusAt !== p.statusAt) {
-      if (m.status !== BAR && m.status !== HELP) {
+      if (m.status !== BAR && m.status !== HELP && m.status) {
         toast(`${m.pseudo} : ${m.status}`, { color: m.color });
       }
     }
@@ -347,7 +352,12 @@ function renderStatuses() {
   const el = $('#statuses'); if (!el) return;
   const mine = S.members[S.uid] || {};
   const active = mine.status && mine.statusAt > now() - RULES.statusTtlMin * MIN ? mine.status : null;
-  el.innerHTML = STATUSES.map((s) => `<button class="st ${s === HELP ? 'urgent' : ''} ${active === s ? 'on' : ''}" data-act="status" data-v="${esc(s)}">${esc(s)}</button>`).join('');
+  const st = (s) => `<button class="st ${s === HELP ? 'urgent' : ''} ${active === s ? 'on' : ''}" data-act="status" data-v="${esc(s)}">${esc(s)}</button>`;
+  const hotOn = mine.hotAt && mine.hotAt > now() - HOT_TTL_MIN * MIN;
+  el.innerHTML = STATUSES.filter((s) => s !== HELP).map(st).join('')
+    + `<button class="st hot ${hotOn ? 'on' : ''}" data-act="hot">Set top ici</button>`
+    + `<button class="st" data-act="places">Taxi / Parking</button>`
+    + st(HELP);
 }
 
 function renderNet() {
@@ -399,6 +409,24 @@ function renderMarkers() {
     S.mk[id]._ffHtml = html;
   }
   for (const id of Object.keys(S.mk)) if (!seen.has(id)) { S.mk[id].remove(); delete S.mk[id]; }
+
+  const extra = {};
+  for (const [kind, label, letter] of PLACES) {
+    const pl = (S.meta.places || {})[kind];
+    if (pl && pl.lat != null) extra['place:' + kind] = { lat: pl.lat, lng: pl.lng, html: `<div class="ff-place"><b>${letter}</b><span>${label}</span></div>`, open: () => openSheet({ type: 'places' }) };
+  }
+  for (const [id, m] of Object.entries(S.members)) {
+    if (m.hotAt && m.hotAt > now() - HOT_TTL_MIN * MIN && m.hotLat != null) {
+      extra['hot:' + id] = { lat: m.hotLat, lng: m.hotLng, html: `<div class="ff-hot"><b>TOP</b><span>Set top ici · ${esc(id === S.uid ? 'moi' : m.pseudo)} · ${ago(m.hotAt)}</span></div>`, open: () => focusHot(id) };
+    }
+  }
+  S.xk = S.xk || {};
+  for (const [k, x] of Object.entries(extra)) {
+    if (!S.xk[k]) { S.xk[k] = L.marker([x.lat, x.lng], { icon: icon(x.html), zIndexOffset: 300 }).addTo(S.map); S.xk[k].on('click', () => S.xk[k]._ffOpen()); }
+    else { S.xk[k].setLatLng([x.lat, x.lng]); if (S.xk[k]._ffHtml !== x.html) S.xk[k].setIcon(icon(x.html)); }
+    S.xk[k]._ffHtml = x.html; S.xk[k]._ffOpen = x.open;
+  }
+  for (const k of Object.keys(S.xk)) if (!extra[k]) { S.xk[k].remove(); delete S.xk[k]; }
 
   const pins = activeRdvs();
   const seenP = new Set();
@@ -505,6 +533,12 @@ document.addEventListener('click', (e) => {
     case 'delay': S.delay = +v; renderSheet(); break;
     case 'saverdv': saveRdv(); break;
     case 'status': doStatus(v); break;
+    case 'hot': doHot(); break;
+    case 'places': openSheet({ type: 'places' }); break;
+    case 'saveplace': savePlace(v); break;
+    case 'delplace': S.store.set('meta', 'places', { [v]: null }); if (S.meta.places) S.meta.places[v] = null; renderMarkers(); renderSheet(); break;
+    case 'showplace': { const pl = (S.meta.places || {})[v]; closeSheet(); if (pl) S.map.setView([pl.lat, pl.lng], 17); break; }
+    case 'showhot': closeSheet(); focusHot(v); break;
     case 'helpok': sendSos(); break;
     case 'sos': openSheet({ type: 'sos' }); break;
     case 'sosreply': {
@@ -606,6 +640,36 @@ function tourneeOpen() {
   const t = S.meta.tournee;
   return t && !t.closed && t.openedAt > now() - RULES.tourneeTtlMin * MIN ? t : null;
 }
+
+// ---------- Set top ici / Lieux ----------
+function doHot() {
+  const mine = S.members[S.uid] || {};
+  const on = mine.hotAt && mine.hotAt > now() - HOT_TTL_MIN * MIN;
+  if (on) {
+    S.store.set('members', S.uid, { hotAt: null });
+    S.members[S.uid] = { ...mine, hotAt: null };
+  } else {
+    if (!S.myPos) { toast("Position inconnue : impossible d'indiquer où tu es"); return; }
+    const hot = { hotAt: now(), hotLat: S.myPos.lat, hotLng: S.myPos.lng };
+    S.store.set('members', S.uid, hot);
+    S.members[S.uid] = { ...mine, ...hot };
+    toast('Tout le monde sait que le set est top ici !');
+  }
+  renderStatuses(); renderMarkers();
+}
+function focusHot(id) {
+  const m = S.members[id];
+  if (m && m.hotLat != null) S.map.setView([m.hotLat, m.hotLng], 17);
+}
+function savePlace(kind) {
+  if (!S.myPos) { toast("Position inconnue : active la localisation pour enregistrer ce lieu"); return; }
+  const pl = { lat: S.myPos.lat, lng: S.myPos.lng, by: S.uid, byName: S.me.pseudo, at: now() };
+  S.store.set('meta', 'places', { [kind]: pl });
+  S.meta.places = { ...(S.meta.places || {}), [kind]: pl };
+  renderMarkers(); renderSheet();
+  toast(`${PLACES.find((x) => x[0] === kind)[1]} enregistré${kind === 'taxi' ? 'e' : ''} à ta position`);
+}
+const directions = (pl) => `https://www.google.com/maps/dir/?api=1&destination=${pl.lat},${pl.lng}&travelmode=walking`;
 
 // ---------- SOS ----------
 function sosActive() {
@@ -757,6 +821,19 @@ function renderSheet() {
     body = `<h2>Les amis</h2><div class="list">${rows}</div>
       <p class="note">« Position jamais reçue » : la personne doit autoriser la localisation pour ce site (navigateur et réglages du téléphone), puis rouvrir l'appli.</p>
       <button class="btn small ghost" data-act="close">Fermer</button>`;
+  } else if (s.type === 'places') {
+    const blocks = PLACES.map(([kind, label]) => {
+      const pl = (S.meta.places || {})[kind];
+      if (!pl || pl.lat == null) {
+        return `<div class="placebox"><b>${label}</b><p class="note" style="margin:4px 0 8px">Pas encore enregistré.</p>
+          <button class="btn small" data-act="saveplace" data-v="${kind}">Enregistrer ma position ici</button></div>`;
+      }
+      return `<div class="placebox"><b>${label}</b><p class="note" style="margin:4px 0 8px">Enregistré par ${esc(pl.by === S.uid ? 'moi' : pl.byName)} à ${hhmm(pl.at)}</p>
+        <div class="row"><button class="btn small ghost" data-act="showplace" data-v="${kind}">Voir sur la carte</button><a class="btn small ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${directions(pl)}" target="_blank" rel="noopener">Y aller à pied</a></div>
+        <div class="row" style="margin-top:8px"><button class="btn small ghost" data-act="saveplace" data-v="${kind}">Remplacer par ma position</button><button class="btn small ghost" data-act="delplace" data-v="${kind}">Supprimer</button></div></div>`;
+    }).join('');
+    body = `<h2>Taxi / Parking</h2><p class="note">Enregistre l'endroit où le taxi vous a déposés ou où est garée la voiture, pour tout le groupe. « Y aller à pied » ouvre l'itinéraire dans Google Maps.</p>
+      ${blocks}<button class="btn small ghost" data-act="close">Fermer</button>`;
   } else if (s.type === 'rdvlist') {
     const rows = activeRdvs().map((r, i) => {
       const go = Object.values(r.responses || {}).filter((a) => a === 'go').length;
