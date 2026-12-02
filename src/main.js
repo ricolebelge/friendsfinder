@@ -3,7 +3,7 @@ import './style.css';
 import L from 'leaflet';
 import { openStore } from './store.js';
 import { VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES } from './config.js';
-import { tr, trStatus, trDrink, LANG, LANGS, setLang } from './i18n.js';
+import { tr, trStatus, trDrink, LANG, LANGS, setLang, guide } from './i18n.js';
 
 // ---------- Constantes ----------
 const COLORS = [
@@ -131,7 +131,8 @@ function renderCreate() {
     <div class="field"><span class="lab">${tr('your_color')}</span><div class="swatches" id="sw">${swatchesHtml([])}</div></div>
     <button class="btn" data-act="create" style="margin-top:auto">${tr('create_btn')}</button>
     <p class="err hidden" id="f-err"></p>
-  </div>`;
+  </div><div id="sheet-root"></div>`;
+  if (S.sheet) renderSheet();
 }
 
 function renderJoin() {
@@ -147,11 +148,12 @@ function renderJoin() {
     <p class="note" style="margin-top:auto">${tr('privacy_note')}</p>
     <button class="btn" data-act="join">${tr('join_btn')}</button>
     <p class="err hidden" id="f-err"></p>
-  </div>`;
+  </div><div id="sheet-root"></div>`;
+  if (S.sheet) renderSheet();
 }
 
 function flagsHtml() {
-  return `<div class="flags">${LANGS.map(([code, flag, name]) => `<button class="flag ${code === LANG ? 'on' : ''}" data-act="lang" data-v="${code}" aria-label="${name}">${flag}</button>`).join('')}</div>`;
+  return `<div class="flags"><button class="linkbtn" style="margin-right:auto;font-size:14px" data-act="guide">${tr('guide_link')}</button>${LANGS.map(([code, flag, name]) => `<button class="flag ${code === LANG ? 'on' : ''}" data-act="lang" data-v="${code}" aria-label="${name}">${flag}</button>`).join('')}</div>`;
 }
 
 function formError(msg) {
@@ -188,6 +190,7 @@ function doJoin() {
   if (!S.form.color) return formError(tr('err_color'));
   saveMe();
   startApp();
+  if (!lsGet('ff:guideSeen')) { lsSet('ff:guideSeen', 1); openSheet({ type: 'guide' }); }
 }
 
 function saveMe() {
@@ -286,6 +289,7 @@ function startApp() {
     <div class="top">
       <div style="min-width:0"><div class="title">Friendsfinder</div><button class="meta linkbtn" id="top-meta" data-act="members"></button></div>
       <div style="display:flex;gap:8px;align-items:center">
+        <button class="iconbtn helpbtn" data-act="guide" aria-label="${tr('guide_aria')}">?</button>
         <button class="iconbtn flagbtn" data-act="langsheet" aria-label="${tr('lang_aria')}">${(LANGS.find((x) => x[0] === LANG) || LANGS[0])[1]}</button>
         <button class="iconbtn" data-act="invite" aria-label="${tr('invite_aria')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/></svg></button>
         <div class="clock"><span>${tr('now_label')}</span><b id="clock"></b></div>
@@ -548,6 +552,7 @@ document.addEventListener('click', (e) => {
     case 'invite': openSheet({ type: 'invite' }); break;
     case 'members': openSheet({ type: 'members' }); break;
     case 'langsheet': openSheet({ type: 'lang' }); break;
+    case 'guide': readForm(); openSheet({ type: 'guide' }); break;
     case 'lang': setLang(v); location.reload(); break;
     case 'focus': closeSheet(); focusMember(v); break;
     case 'retrygeo': S.geoError = null; renderNet(); sendPositionNow(); break;
@@ -838,6 +843,10 @@ function renderSheet() {
       <div class="row"><button class="btn" data-act="share">${tr('share')}</button><button class="btn ghost" data-act="copy">${tr('copy')}</button></div>
       <p class="note">${tr('home_tip')}</p>
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
+  } else if (s.type === 'guide') {
+    body = `<h2>${tr('guide_title')}</h2>
+      ${guide().map(([title, text]) => `<div class="placebox"><b>${esc(title)}</b><p class="note" style="margin:6px 0 0;color:var(--text);opacity:0.85">${esc(text)}</p></div>`).join('')}
+      <button class="btn" data-act="close">${tr('got_it')}</button>`;
   } else if (s.type === 'lang') {
     body = `<h2>${tr('lang_title')}</h2><div class="list">${LANGS.map(([code, flag, name]) => `<button class="li" data-act="lang" data-v="${code}" style="border:${code === LANG ? '2px solid var(--green)' : 'none'};color:inherit;width:100%;text-align:left;font-size:17px"><span style="font-size:24px">${flag}</span><span class="n">${name}</span></button>`).join('')}</div>
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;

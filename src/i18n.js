@@ -58,7 +58,7 @@ const fr = {
   tour_title: 'Tournée', no_tour: 'Pas de tournée en cours.', open_tour: 'Je vais au bar : ouvrir une tournée', to_order: 'À commander :', nobody_ordered: "Personne n'a encore commandé.",
   meet_title: 'On se retrouve', meet_rdv_chip: 'RDV {h}', tour_open_note: 'Commande en cours · se ferme seule dans {m} min',
   ordered_btn: "Commandé, j'arrive avec la commande", cancel_tour: 'Annuler la tournée', coming_title_me: "J'arrive avec la commande", coming_title: '{n} arrive avec la commande', ordered_at: 'Commandé à {h}',
-  lang_title: 'Langue', online_now: 'en ligne', offline_short: 'hors ligne', offline_seen: 'hors ligne · vu il y a {a}', pos_ago: 'position : il y a {a}',
+  lang_title: 'Langue', guide_title: "Mode d'emploi", guide_link: 'Comment ça marche ?', guide_aria: "Mode d'emploi", got_it: "C'est parti !", online_now: 'en ligne', offline_short: 'hors ligne', offline_seen: 'hors ligne · vu il y a {a}', pos_ago: 'position : il y a {a}',
   'st:Je suis plein': 'Je suis plein', "st:J'ai faim": "J'ai faim", 'st:Fatigué': 'Fatigué', 'st:Au bar': 'Au bar', 'st:Toilettes': 'Toilettes', 'st:Batterie faible': 'Batterie faible', 'st:Je rentre': 'Je rentre', 'st:SOS': 'SOS'
 };
 
@@ -117,7 +117,7 @@ const en = {
   tour_title: 'Round', no_tour: 'No round in progress.', open_tour: "I'm going to the bar: start a round", to_order: 'To order:', nobody_ordered: 'Nobody has ordered yet.',
   meet_title: 'Meet at', meet_rdv_chip: 'Meetup {h}', tour_open_note: 'Order in progress · closes automatically in {m} min',
   ordered_btn: "Ordered, I'm coming with the drinks", cancel_tour: 'Cancel the round', coming_title_me: "I'm coming with the order", coming_title: '{n} is coming with the order', ordered_at: 'Ordered at {h}',
-  lang_title: 'Language', online_now: 'online', offline_short: 'offline', offline_seen: 'offline · seen {a} ago', pos_ago: 'location: {a} ago',
+  lang_title: 'Language', guide_title: 'How it works', guide_link: 'How does it work?', guide_aria: 'How it works', got_it: "Let's go!", online_now: 'online', offline_short: 'offline', offline_seen: 'offline · seen {a} ago', pos_ago: 'location: {a} ago',
   'st:Je suis plein': "I'm wasted", "st:J'ai faim": "I'm hungry", 'st:Fatigué': 'Tired', 'st:Au bar': 'At the bar', 'st:Toilettes': 'Toilets', 'st:Batterie faible': 'Low battery', 'st:Je rentre': 'Heading home', 'st:SOS': 'SOS'
 };
 
@@ -176,7 +176,7 @@ const es = {
   tour_title: 'Ronda', no_tour: 'No hay ronda en curso.', open_tour: 'Voy a la barra: abrir una ronda', to_order: 'Para pedir:', nobody_ordered: 'Nadie ha pedido aún.',
   meet_title: 'Nos vemos en', meet_rdv_chip: 'Quedada {h}', tour_open_note: 'Pedido en curso · se cierra solo en {m} min',
   ordered_btn: 'Pedido hecho, voy con las bebidas', cancel_tour: 'Cancelar la ronda', coming_title_me: 'Voy con el pedido', coming_title: '{n} llega con el pedido', ordered_at: 'Pedido a las {h}',
-  lang_title: 'Idioma', online_now: 'en línea', offline_short: 'desconectado', offline_seen: 'desconectado · visto hace {a}', pos_ago: 'ubicación: hace {a}',
+  lang_title: 'Idioma', guide_title: 'Cómo funciona', guide_link: '¿Cómo funciona?', guide_aria: 'Cómo funciona', got_it: '¡Vamos!', online_now: 'en línea', offline_short: 'desconectado', offline_seen: 'desconectado · visto hace {a}', pos_ago: 'ubicación: hace {a}',
   'st:Je suis plein': 'Voy pedo', "st:J'ai faim": 'Tengo hambre', 'st:Fatigué': 'Cansado', 'st:Au bar': 'En la barra', 'st:Toilettes': 'Baño', 'st:Batterie faible': 'Batería baja', 'st:Je rentre': 'Me voy a casa', 'st:SOS': 'SOS'
 };
 
@@ -220,3 +220,47 @@ export function trDrink(d) {
   for (const [a, b] of DRINK_WORDS[LANG] || []) out = out.split(a).join(b);
   return out;
 }
+
+// Mode d'emploi : [titre, texte] par section.
+const GUIDES = {
+  fr: [
+    ['Bienvenue !', "Friendsfinder aide votre groupe à se retrouver au festival : où sont les amis, où et quand on se rejoint, qui va au bar, et de l'aide en cas de souci."],
+    ["Installer l'appli", "Ouvre le lien d'invitation dans Safari (iPhone) ou Chrome (Android), pas dans WhatsApp. Ajoute-la ensuite à l'écran d'accueil : iPhone, bouton Partager puis « Sur l'écran d'accueil » ; Android, menu ⋮ puis « Ajouter à l'écran d'accueil ». Accepte la localisation, sinon tes amis ne te voient pas."],
+    ['La carte', "Chaque ami est une pastille de couleur avec l'âge de sa position. Grisé = hors ligne (appli fermée). Le bouton en bas à droite recentre la carte sur toi. Touche « X amis · Y en ligne » en haut pour la liste des amis."],
+    ['Où êtes-vous ?', "Demande à tout le groupe d'envoyer sa position : chacun la partage automatiquement dès qu'il ouvre l'appli."],
+    ['Les RDV', "« + Poser un RDV » : le pin est placé sur ta position (touche la carte pour le déplacer), choisis dans 15, 30, 45 min ou 1 h et ajoute un repère. Les 3 prochains RDV s'affichent en haut : vert = le prochain, jaune = ensuite, rouge = dernière chance. Touche une dalle pour répondre J'y serai, En retard ou Je passe. Un RDV passé disparaît tout seul."],
+    ['Les statuts', "Un tap sur Je suis plein, J'ai faim, Fatigué, Toilettes, Batterie faible ou Je rentre prévient tout le monde. Re-touche pour l'enlever ; il s'efface seul après 45 min."],
+    ['Set top ici', "Tu kiffes le set ? Touche « Set top ici » : tes amis sont prévenus et voient l'endroit sur la carte pendant 30 min."],
+    ['La tournée', "Touche « Au bar » : une tournée s'ouvre. Chacun choisit sa boisson (bières, softs, alcools sec ou avec un soft), toi tu vois le récap à commander et tu choisis où vous vous retrouvez. Une fois commandé, touche « Commandé, j'arrive avec la commande » : tout le monde est prévenu."],
+    ['Taxi / Parking', "Enregistre l'endroit où le taxi vous a déposés ou où est la voiture. Tout le groupe le voit sur la carte, et « Y aller à pied » ouvre l'itinéraire Google Maps pour la fin de soirée."],
+    ['SOS', "En cas de problème, touche SOS puis confirme : tout le groupe reçoit une alerte avec ta position. Chacun répond « J'arrive » ou « Je ne sais pas venir », et tu vois qui vient. Touche « Je vais bien, arrêter le SOS » quand c'est réglé."],
+    ['Bon à savoir', "Les alertes ne sonnent que si l'appli est ouverte : jette un œil régulièrement. Ta position n'est partagée qu'avec ta session et seulement appli ouverte. La carte du festival marche même sans réseau, et tout ce que tu envoies part dès que le réseau revient. Le drapeau en haut change la langue."]
+  ],
+  en: [
+    ['Welcome!', 'Friendsfinder helps your group find each other at the festival: where your friends are, where and when to meet, who is going to the bar, and help if something goes wrong.'],
+    ['Install the app', 'Open the invite link in Safari (iPhone) or Chrome (Android), not inside WhatsApp. Then add it to your home screen: iPhone, Share button then "Add to Home Screen"; Android, ⋮ menu then "Add to Home screen". Allow location, otherwise your friends can\'t see you.'],
+    ['The map', 'Each friend is a coloured dot showing how old their location is. Greyed out = offline (app closed). The button at the bottom right centres the map on you. Tap "X friends · Y online" at the top for the friends list.'],
+    ['Where are you?', 'Asks the whole group to send their location: everyone shares it automatically as soon as they open the app.'],
+    ['Meetups', '"+ Set a meetup": the pin is placed on your location (tap the map to move it), pick 15, 30, 45 min or 1 h and add a landmark. The next 3 meetups show at the top: green = next, yellow = then, red = last chance. Tap a tile to answer I\'ll be there, Running late or Skip. Past meetups disappear on their own.'],
+    ['Statuses', 'One tap on I\'m wasted, I\'m hungry, Tired, Toilets, Low battery or Heading home tells everyone. Tap again to remove it; it clears itself after 45 min.'],
+    ['Great set here', 'Loving the set? Tap "Great set here": your friends get a heads-up and see the spot on the map for 30 min.'],
+    ['The round', 'Tap "At the bar" to start a round. Everyone picks a drink (beers, soft drinks, spirits neat or with a mixer), you see the order summary and choose where to meet. Once ordered, tap "Ordered, I\'m coming with the drinks": everyone is told.'],
+    ['Taxi / Parking', 'Save where the taxi dropped you off or where the car is. The whole group sees it on the map, and "Walk there" opens Google Maps directions for the end of the night.'],
+    ['SOS', 'If something is wrong, tap SOS and confirm: the whole group gets an alert with your location. Everyone answers "I\'m coming" or "I can\'t come", and you see who is on the way. Tap "I\'m OK, stop the SOS" when it\'s sorted.'],
+    ['Good to know', 'Alerts only ring while the app is open: check it regularly. Your location is only shared with your session and only while the app is open. The festival map works without network, and anything you send goes out as soon as the network is back. The flag at the top changes the language.']
+  ],
+  es: [
+    ['¡Bienvenido!', 'Friendsfinder ayuda a tu grupo a encontrarse en el festival: dónde están tus amigos, dónde y cuándo quedar, quién va a la barra, y ayuda si algo va mal.'],
+    ['Instalar la app', 'Abre el enlace de invitación en Safari (iPhone) o Chrome (Android), no dentro de WhatsApp. Luego añádela a la pantalla de inicio: iPhone, botón Compartir y «Añadir a pantalla de inicio»; Android, menú ⋮ y «Añadir a pantalla de inicio». Acepta la ubicación, si no tus amigos no te ven.'],
+    ['El mapa', 'Cada amigo es un punto de color con la antigüedad de su ubicación. En gris = desconectado (app cerrada). El botón de abajo a la derecha centra el mapa en ti. Toca «X amigos · Y en línea» arriba para ver la lista de amigos.'],
+    ['¿Dónde estáis?', 'Pide a todo el grupo que envíe su ubicación: cada uno la comparte automáticamente en cuanto abre la app.'],
+    ['Las quedadas', '«+ Crear quedada»: el pin se coloca en tu ubicación (toca el mapa para moverlo), elige 15, 30, 45 min o 1 h y añade una referencia. Las 3 próximas quedadas aparecen arriba: verde = la próxima, amarillo = después, rojo = última oportunidad. Toca una para responder Allí estaré, Llego tarde o Paso. Las quedadas pasadas desaparecen solas.'],
+    ['Los estados', 'Un toque en Voy pedo, Tengo hambre, Cansado, Baño, Batería baja o Me voy a casa avisa a todos. Vuelve a tocar para quitarlo; se borra solo a los 45 min.'],
+    ['Set brutal aquí', '¿Te encanta el set? Toca «Set brutal aquí»: tus amigos reciben el aviso y ven el sitio en el mapa durante 30 min.'],
+    ['La ronda', 'Toca «En la barra» para abrir una ronda. Cada uno elige su bebida (cervezas, refrescos, licores solos o con refresco), tú ves el resumen del pedido y eliges dónde os veis. Cuando hayas pedido, toca «Pedido hecho, voy con las bebidas»: todos reciben el aviso.'],
+    ['Taxi / Parking', 'Guarda dónde os dejó el taxi o dónde está el coche. Todo el grupo lo ve en el mapa, e «Ir a pie» abre la ruta en Google Maps para el final de la noche.'],
+    ['SOS', 'Si algo va mal, toca SOS y confirma: todo el grupo recibe una alerta con tu ubicación. Cada uno responde «Voy» o «No puedo ir», y ves quién va. Toca «Estoy bien, parar el SOS» cuando esté resuelto.'],
+    ['Bueno saber', 'Las alertas solo suenan con la app abierta: mírala de vez en cuando. Tu ubicación solo se comparte con tu sesión y solo con la app abierta. El mapa del festival funciona sin red, y lo que envíes sale en cuanto vuelve la red. La bandera de arriba cambia el idioma.']
+  ]
+};
+export const guide = () => GUIDES[LANG] || GUIDES.fr;

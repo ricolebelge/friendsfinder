@@ -26,14 +26,24 @@ with sync_playwright() as p:
     sid = re.search(r's=([a-z0-9]+)', eric.url).group(1)
     eric.click('.sheet [data-act=close]')
 
+    # Le "?" ouvre le mode d'emploi
+    eric.click('[data-act=guide]')
+    expect(eric.locator('.sheet h2')).to_have_text("Mode d'emploi")
+    eric.click('.sheet [data-act=close]')
+
     # Langue détectée automatiquement selon le téléphone
     fluffy.goto(f'{BASE}?s={sid}&{MOCK}')
     expect(fluffy.locator('.join .sub').first).to_have_text('Eric invites you to the session')
     fluffy.fill('#f-pseudo', 'Fluffy'); fluffy.click('[data-act=color][data-v="#FF6FB5"]'); fluffy.click('[data-act=join]')
+    expect(fluffy.locator('.sheet h2')).to_have_text('How it works')
+    fluffy.screenshot(path=f'{OUT}/i18n-en-guide.png')
+    fluffy.click('.sheet [data-act=close]')
     expect(fluffy.locator('[data-act=ping]')).to_have_text('Where are you?')
     patri.goto(f'{BASE}?s={sid}&{MOCK}')
     expect(patri.locator('.join .sub').first).to_have_text('Eric te invita a la sesión')
     patri.fill('#f-pseudo', 'Patri'); patri.click('[data-act=color][data-v="#FF9F43"]'); patri.click('[data-act=join]')
+    expect(patri.locator('.sheet h2')).to_have_text('Cómo funciona')
+    patri.click('.sheet [data-act=close]')
     expect(patri.locator('[data-act=ping]')).to_have_text('¿Dónde estáis?')
     print('OK - langue détectée : anglais pour Fluffy, espagnol pour Patri')
 

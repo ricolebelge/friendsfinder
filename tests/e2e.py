@@ -50,7 +50,11 @@ with sync_playwright() as p:
     expect(tom.locator('#f-pseudo')).to_have_value('Tom')
     tom.screenshot(path=f'{OUT}/2-rejoindre.png')
     tom.click('[data-act=join]')
-    step('rejoindre + couleur déjà prise grisée')
+    expect(tom.locator('.sheet h2')).to_have_text("Mode d'emploi")  # le mode d'emploi s'ouvre au premier passage
+    expect(tom.locator('.sheet .placebox')).to_have_count(11)
+    tom.screenshot(path=f'{OUT}/2b-mode-emploi.png')
+    tom.click('.sheet [data-act=close]')
+    step('rejoindre + couleur déjà prise grisée + mode d\'emploi au premier passage')
 
     # 3. Positions visibles des deux côtés
     expect(eric.locator('.ff-friend .lbl', has_text='Tom')).to_be_visible(timeout=10000)
@@ -214,6 +218,7 @@ with sync_playwright() as p:
     gui.fill('#f-pseudo', 'Guillaume')
     gui.click('[data-act=color][data-v="#FF9F43"]')
     gui.click('[data-act=join]')
+    gui.click('.sheet [data-act=close]')
     expect(gui.locator('.toast.urgent', has_text='Ta position est bloquée')).to_be_visible(timeout=15000)
     expect(gui.locator('#net')).to_contain_text('Position refusée')
     gui.click('[data-act=status][data-v="Je suis plein"]')

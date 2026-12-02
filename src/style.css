@@ -141,3 +141,6 @@ button { cursor: pointer; color: inherit; }
 .pres { flex: none; font-size: 12px; }
 .pres.on { color: var(--green); font-weight: 600; }
 .pres.on::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); margin-right: 5px; }
+
+.helpbtn { font-size: 20px; font-weight: 700; }
+.top .iconbtn { width: 40px; height: 44px; }
