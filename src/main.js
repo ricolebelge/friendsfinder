@@ -187,8 +187,8 @@ function onData(coll, docs) {
   if (coll === 'members') detectMembers(prev, docs);
   if (coll === 'rdvs') detectRdvs(prev, docs);
   if (coll === 'meta') detectMeta(prev, docs);
-  renderTop(); renderTiles(); renderMarkers(); renderStatuses();
-  if (coll === 'meta' && S.sheet && S.sheet.type === 'tournee' && prev.tournee && !prev.tournee.closed && !tourneeOpen()) S.sheet = null;
+  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner();
+  if (coll === 'meta' && S.sheet && S.sheet.type === 'tournee' && prev.tournee && !prev.tournee.closed && !tourneeView()) S.sheet = null;
   if (S.sheet && ['rdv', 'tournee'].includes(S.sheet.type)) renderSheet();
   else if (!S.sheet) renderSheet();
 }
@@ -233,7 +233,7 @@ function detectMeta(prev, docs) {
       toast(`${t.byName} va au bar`, { color: t.byColor, btn: 'Ma boisson', onBtn: () => openSheet({ type: 'tournee' }), sticky: true });
     }
     if (t.closed && !pt.closed && pt.openedAt === t.openedAt && fresh(t.closedAt)) {
-      toast(t.cancelled ? `${t.byName} a annulé la tournée` : `${t.byName} arrive avec la commande !`, { color: t.byColor });
+      toast(t.cancelled ? `${t.byName} a annulé la tournée` : `${t.byName} arrive avec la commande ! On se retrouve : ${meetInfo(t).text}`, { color: t.byColor, btn: t.cancelled ? null : 'Voir', onBtn: () => openSheet({ type: 'tournee' }) });
     }
   }
 }
@@ -250,6 +250,7 @@ function startApp() {
       </div>
     </div>
     <div class="tiles" id="tiles"></div>
+    <div id="tbanner"></div>
     <div class="mapwrap">
       <div id="map"></div>
       <div class="mapbanner hidden" id="banner">Touche la carte pour placer le pin</div>
@@ -265,10 +266,10 @@ function startApp() {
   <div class="toasts" id="toasts"></div>
   <div id="sheet-root"></div>`;
   initMap();
-  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderNet();
+  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderNet();
   startGeo();
   setInterval(tick, 1000);
-  setInterval(() => { renderMarkers(); cleanup(); heartbeat(); }, 20000);
+  setInterval(() => { renderMarkers(); renderTBanner(); cleanup(); heartbeat(); }, 20000);
   addEventListener('online', renderNet);
   addEventListener('offline', renderNet);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sendPositionNow(); });
@@ -476,8 +477,21 @@ document.addEventListener('click', (e) => {
     case 'helpok': setStatus(HELP); sendPositionNow(); closeSheet(); toast('Alerte envoyée à tout le groupe avec ta position', { urgent: true }); break;
     case 'drink': pickDrink(v); break;
     case 'opentournee': openTournee(); break;
-    case 'ordered': S.store.set('meta', 'tournee', { closed: true, closedAt: now() }); closeSheet(); toast('Bien joué, tout le monde est prévenu'); break;
-    case 'canceltournee': S.store.set('meta', 'tournee', { closed: true, cancelled: true, closedAt: now() }); closeSheet(); break;
+    case 'tournee': openSheet({ type: 'tournee' }); break;
+    case 'meet': {
+      const meet = v === 'pos' ? { kind: 'pos' } : { kind: 'rdv', id: v };
+      S.store.set('meta', 'tournee', { meet });
+      if (S.meta.tournee) S.meta.tournee.meet = meet;
+      renderSheet(); renderTBanner(); break;
+    }
+    case 'showmeet': { const t = tourneeView(); if (t) { const m = meetInfo(t.t); closeSheet(); if (m.lat != null) S.map.setView([m.lat, m.lng], 17); } break; }
+    case 'ordered': {
+      const at = now();
+      S.store.set('meta', 'tournee', { closed: true, closedAt: at });
+      if (S.meta.tournee) Object.assign(S.meta.tournee, { closed: true, closedAt: at });
+      closeSheet(); renderTBanner(); toast('Bien joué, tout le monde est prévenu'); break;
+    }
+    case 'canceltournee': S.store.set('meta', 'tournee', { closed: true, cancelled: true, closedAt: now() }); if (S.meta.tournee) Object.assign(S.meta.tournee, { closed: true, cancelled: true }); closeSheet(); renderTBanner(); break;
     case 'share': shareInvite(); break;
     case 'copy': copyInvite(); break;
     case 'close': closeSheet(); break;
@@ -547,9 +561,48 @@ function tourneeOpen() {
   return t && !t.closed && t.openedAt > now() - RULES.tourneeTtlMin * MIN ? t : null;
 }
 
+// Tournée visible : en cours (on choisit les boissons) ou commandée (le livreur arrive), 15 min chacune.
+function tourneeView() {
+  const open = tourneeOpen();
+  if (open) return { t: open, phase: 'open' };
+  const t = S.meta.tournee;
+  if (t && t.closed && !t.cancelled && t.closedAt > now() - RULES.tourneeTtlMin * MIN) return { t, phase: 'coming' };
+  return null;
+}
+
+function meetInfo(t) {
+  const list = activeRdvs();
+  if (t.meet && t.meet.kind === 'rdv') {
+    const i = list.findIndex((r) => r.id === t.meet.id);
+    if (i >= 0) {
+      const r = list[i];
+      return { kind: 'rdv', text: `RDV de ${hhmm(r.at)} (${RANK[i].lab.toLowerCase()})${r.repere ? ' · ' + r.repere : ''}`, lat: r.lat, lng: r.lng, color: RANK[i].hex };
+    }
+  }
+  const m = S.members[t.by] || {};
+  const isMine = t.by === S.uid;
+  const pos = isMine && S.myPos ? S.myPos : m;
+  return { kind: 'pos', text: isMine ? 'Là où je suis' : `Là où est ${t.byName}`, lat: pos.lat, lng: pos.lng, color: t.byColor };
+}
+
+function renderTBanner() {
+  const el = $('#tbanner'); if (!el) return;
+  const v = tourneeView();
+  if (!v) { el.innerHTML = ''; return; }
+  const t = v.t, isMine = t.by === S.uid;
+  const n = Object.values(t.items || {}).filter((it) => it && it.boisson).length;
+  const who = isMine ? 'moi' : t.byName;
+  const line1 = v.phase === 'open'
+    ? `Tournée de ${who} · ${n} boisson${n > 1 ? 's' : ''}`
+    : `${isMine ? "J'arrive" : t.byName + ' arrive'} avec ${n} boisson${n > 1 ? 's' : ''}`;
+  el.innerHTML = `<button class="tban ${v.phase}" data-act="tournee"><span class="d" style="background:${esc(t.byColor)}"></span>
+    <span class="tx"><b>${esc(line1)}</b><span>On se retrouve : ${esc(meetInfo(t).text)}</span></span><span class="go">${v.phase === 'open' ? 'Ma boisson' : 'Voir'}</span></button>`;
+}
+
 function openTournee() {
   if (!tourneeOpen()) {
-    const t = { by: S.uid, byName: S.me.pseudo, byColor: S.me.color, openedAt: now(), closed: false, items: {} };
+    const next = activeRdvs()[0];
+    const t = { by: S.uid, byName: S.me.pseudo, byColor: S.me.color, openedAt: now(), closed: false, items: {}, meet: next ? { kind: 'rdv', id: next.id } : { kind: 'pos' } };
     S.store.set('meta', 'tournee', t, false);
     S.meta = { ...S.meta, tournee: t };
   }
@@ -636,21 +689,36 @@ function renderSheet() {
       <div class="row"><button class="btn small ghost" data-act="showrdv">Voir sur la carte</button>${r.by === S.uid ? '<button class="btn small red" data-act="delrdv">Supprimer</button>' : ''}</div>
       <button class="btn small ghost" data-act="close">Fermer</button>`;
   } else if (s.type === 'tournee') {
-    const t = tourneeOpen();
-    if (!t) {
+    const v = tourneeView();
+    if (!v) {
       body = `<h2>Tournée</h2><p class="note">Pas de tournée en cours.</p>
         <button class="btn" data-act="opentournee">Je vais au bar : ouvrir une tournée</button><button class="btn small ghost" data-act="close">Fermer</button>`;
     } else {
+      const t = v.t;
       const items = Object.entries(t.items || {}).filter(([, it]) => it && it.boisson);
       const mine = ((t.items || {})[S.uid] || {}).boisson || null;
       const isMine = t.by === S.uid;
-      const left = Math.max(0, Math.ceil((t.openedAt + RULES.tourneeTtlMin * MIN - now()) / MIN));
-      body = `<div><h2>Tournée de ${esc(isMine ? 'moi' : t.byName)}</h2><p class="note">Se ferme seule dans ${left} min</p></div>
-        <div class="list">${items.map(([uid, it]) => `<div class="li"><span class="d" style="background:${esc(it.color)}"></span><span class="n">${esc(uid === S.uid ? 'Moi' : it.pseudo)}</span><span>${esc(it.boisson)}</span></div>`).join('') || '<p class="note">Personne n\'a encore commandé.</p>'}</div>
-        <div><p class="note" style="margin:0 0 8px;font-weight:600;color:var(--text)">Ma boisson</p>
-        <div class="chips three">${DRINKS.map((d) => `<button class="chip ${(mine === d) || (d === 'Rien' && !mine) ? 'on' : ''}" data-act="drink" data-v="${d}">${d}</button>`).join('')}</div></div>
-        ${isMine ? '<button class="btn green" data-act="ordered">Commandé, j\'arrive avec la commande</button><button class="btn small ghost" data-act="canceltournee">Annuler la tournée</button>' : ''}
-        <button class="btn small ghost" data-act="close">Fermer</button>`;
+      const meet = meetInfo(t);
+      const list = `<div class="list">${items.map(([uid, it]) => `<div class="li"><span class="d" style="background:${esc(it.color)}"></span><span class="n">${esc(uid === S.uid ? 'Moi' : it.pseudo)}</span><span>${esc(it.boisson)}</span></div>`).join('') || '<p class="note">Personne n\'a encore commandé.</p>'}</div>`;
+      const rdvs = activeRdvs();
+      const chooser = isMine && v.phase === 'open'
+        ? `<div class="chips three">${rdvs.map((r, i) => `<button class="chip ${t.meet && t.meet.kind === 'rdv' && t.meet.id === r.id ? 'on' : ''}" style="border-color:${RANK[i].hex}" data-act="meet" data-v="${r.id}">RDV ${hhmm(r.at)}</button>`).join('')}<button class="chip ${meet.kind === 'pos' ? 'on' : ''}" data-act="meet" data-v="pos">Là où je suis</button></div>`
+        : '';
+      const meetBlock = `<div><p class="note" style="margin:0 0 8px;font-weight:600;color:var(--text)">On se retrouve</p>${chooser}
+        <button class="li" data-act="showmeet" style="border:none;color:inherit;width:100%;text-align:left;margin-top:${chooser ? 8 : 0}px"><span class="d" style="background:${meet.color}"></span><span class="n">${esc(meet.text)}</span><span class="v">Voir</span></button></div>`;
+      if (v.phase === 'open') {
+        const left = Math.max(0, Math.ceil((t.openedAt + RULES.tourneeTtlMin * MIN - now()) / MIN));
+        body = `<div><h2>Tournée de ${esc(isMine ? 'moi' : t.byName)}</h2><p class="note">Commande en cours · se ferme seule dans ${left} min</p></div>
+          ${list}${meetBlock}
+          <div><p class="note" style="margin:0 0 8px;font-weight:600;color:var(--text)">Ma boisson</p>
+          <div class="chips three">${DRINKS.map((d) => `<button class="chip ${(mine === d) || (d === 'Rien' && !mine) ? 'on' : ''}" data-act="drink" data-v="${d}">${d}</button>`).join('')}</div></div>
+          ${isMine ? '<button class="btn green" data-act="ordered">Commandé, j\'arrive avec la commande</button><button class="btn small ghost" data-act="canceltournee">Annuler la tournée</button>' : ''}
+          <button class="btn small ghost" data-act="close">Fermer</button>`;
+      } else {
+        body = `<div><h2>${esc(isMine ? "J'arrive" : t.byName + ' arrive')} avec la commande</h2><p class="note">Commandé à ${hhmm(t.closedAt)}</p></div>
+          ${list}${meetBlock}
+          <button class="btn small ghost" data-act="close">Fermer</button>`;
+      }
     }
   }
   const keep = $('#repere') ? $('#repere').value : null;

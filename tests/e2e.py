@@ -108,21 +108,32 @@ with sync_playwright() as p:
     expect(tom.locator('.toast', has_text='Eric demande où vous êtes')).to_be_visible()
     step('demande "Où êtes-vous ?" reçue')
 
-    # 9. Tournée
+    # 9. Tournée : bandeau "commande en cours", qui la prend, où on se retrouve
     tom.click('[data-act=status][data-v="Au bar"]')
     expect(tom.locator('.sheet h2')).to_have_text('Tournée de moi')
     tom.click('[data-act=drink][data-v="Bière"]')
-    eric.locator('.toast', has_text='Tom va au bar').get_by_text('Ma boisson').click()
+    # par défaut, on se retrouve au prochain RDV (le vert)
+    expect(tom.locator('.sheet .li', has_text='RDV de')).to_contain_text('(prochain)')
+    tom.locator('[data-act=meet]', has_text='RDV').nth(1).click()
+    expect(tom.locator('.sheet .li', has_text='RDV de')).to_contain_text('(ensuite)')
+    expect(eric.locator('#tbanner .tban')).to_contain_text('Tournée de Tom · 1 boisson')
+    expect(eric.locator('#tbanner .tban')).to_contain_text('On se retrouve : RDV de')
+    expect(eric.locator('#tbanner .tban')).to_contain_text('(ensuite)')
+    eric.evaluate("document.querySelectorAll('.toast').forEach(t => t.remove())")
+    eric.click('#tbanner .tban')
     eric.click('[data-act=drink][data-v="Cocktail"]')
-    expect(tom.locator('.sheet .li')).to_have_count(2)
+    expect(eric.locator('[data-act=meet]')).to_have_count(0)  # seul Tom choisit le lieu
     expect(tom.locator('.sheet .li', has_text='Cocktail')).to_be_visible()
-    expect(eric.locator('[data-act=ordered]')).to_have_count(0)
+    eric.screenshot(path=f'{OUT}/5b-tournee-ami.png')
     tom.screenshot(path=f'{OUT}/5-tournee.png')
     tom.click('[data-act=ordered]')
-    expect(eric.locator('.toast', has_text='Tom arrive avec la commande')).to_be_visible()
-    expect(eric.locator('.sheet')).to_have_count(0)
+    expect(eric.locator('.toast', has_text='Tom arrive avec la commande ! On se retrouve : RDV de')).to_be_visible()
+    expect(eric.locator('.sheet h2')).to_have_text('Tom arrive avec la commande')
+    eric.click('.sheet [data-act=close]')
+    expect(eric.locator('#tbanner .tban.coming')).to_contain_text('Tom arrive avec 2 boissons')
+    expect(tom.locator('#tbanner .tban.coming')).to_contain_text("J'arrive avec 2 boissons")
     eric.screenshot(path=f'{OUT}/6-commande-arrive.png')
-    step('tournée : boissons partagées, fermée par "Commandé, j\'arrive"')
+    step('tournée : bandeau commande en cours, lieu de rendez-vous, "Commandé, j\'arrive"')
 
     # 10. Besoin d'aide
     eric.click('[data-act=status][data-v="Besoin d\'aide"]')
@@ -157,6 +168,7 @@ with sync_playwright() as p:
     expect(eric.locator('.tile:not(.empty)')).to_have_count(2, timeout=70000)
     expect(eric.locator('.tile .lab').first).to_have_text(re.compile('prochain', re.I))
     expect(eric.locator('.tile.empty')).to_have_count(1)
+    expect(eric.locator('#tbanner .tban')).to_have_count(0)  # la livraison n'est plus affichée après 15 min
     step('RDV dépassé annulé, place libérée, les autres remontent')
 
     eric.screenshot(path=f'{OUT}/7-ecran-principal.png')
