@@ -2,12 +2,12 @@
 // Ces valeurs ne sont pas secrètes : elles identifient le projet, la sécurité
 // est assurée par les règles Firestore (voir firestore.rules).
 export const firebaseConfig = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: ''
+  apiKey: 'AIzaSyA1rhZ_IKqIf5CJoAXggFdjvHI6tMtCbjo',
+  authDomain: 'friendsfinder-b431f.firebaseapp.com',
+  projectId: 'friendsfinder-b431f',
+  storageBucket: 'friendsfinder-b431f.firebasestorage.app',
+  messagingSenderId: '864749067830',
+  appId: '1:864749067830:web:2ff9e9fb15920395e64297'
 };
 
 // Centre du site du festival : Wisdom Valley, Pattaya (Plus Code 7P43X22C+V93).
