@@ -501,7 +501,8 @@ function renderMarkers() {
     const status = m.status && m.statusAt > now() - RULES.statusTtlMin * MIN ? m.status : '';
     const on = isOnline(id, m);
     const stale = !isMe && !on;
-    const label = `${isMe ? tr('me') : esc(m.pseudo) + ' · ' + (on ? '' : tr('offline_short') + ' · ') + ago(pos.posAt)}${status ? ' · ' + esc(trStatus(status)) : ''}`;
+    const lowBat = !isMe && m.bat != null && m.bat <= LOW_BAT && !m.chg ? ` · <span class="lowbat">${m.bat} %</span>` : '';
+    const label = `${isMe ? tr('me') : esc(m.pseudo) + ' · ' + (on ? '' : tr('offline_short') + ' · ') + ago(pos.posAt)}${status ? ' · ' + esc(trStatus(status)) : ''}${lowBat}`;
     const html = `<div class="ff-friend ${isMe ? 'me' : ''} ${stale ? 'stale' : ''} ${status === HELP ? 'help' : ''}"><div class="dot" style="background:${esc(m.color)}"></div><div class="lbl">${label}</div></div>`;
     if (!S.mk[id]) S.mk[id] = L.marker([pos.lat, pos.lng], { icon: icon(html), zIndexOffset: isMe ? 1000 : 0, keyboard: false }).addTo(S.map);
     else { S.mk[id].setLatLng([pos.lat, pos.lng]); if (S.mk[id]._ffHtml !== html) S.mk[id].setIcon(icon(html)); }
@@ -584,12 +585,18 @@ function onPos(p) {
   renderMarkers(); renderNet();
 }
 
+// Batterie : envoyée avec la présence et la position, sans écriture en plus.
+let battery = null;
+if (navigator.getBattery) navigator.getBattery().then((b) => { battery = b; }).catch(() => {});
+const batFields = () => (battery ? { bat: Math.round(battery.level * 100), chg: !!battery.charging } : {});
+const LOW_BAT = 20;
+
 // Présence : "en ligne" = appli ouverte au premier plan, signalée toutes les 2 min.
 const isOnline = (id, m) => id === S.uid || (m && m.online !== false && (m.lastSeen || m.posAt || 0) > now() - RULES.onlineWindowMs);
 function presence(online) {
   if (!S.store || !S.me || S.ended) return;
   S.lastPresence = now();
-  S.store.set('members', S.uid, { online, lastSeen: now() });
+  S.store.set('members', S.uid, { online, lastSeen: now(), ...batFields() });
 }
 function presenceTick() {
   if (!document.hidden && (!S.lastPresence || now() - S.lastPresence >= RULES.presenceMs)) presence(true);
@@ -599,7 +606,7 @@ function sendPos() {
   if (!S.myPos || !S.store || S.ended) return;
   S.lastSent = { lat: S.myPos.lat, lng: S.myPos.lng, t: now() };
   S.lastPresence = now();
-  S.store.set('members', S.uid, { lat: S.myPos.lat, lng: S.myPos.lng, acc: S.myPos.acc, posAt: now(), online: true, lastSeen: now() });
+  S.store.set('members', S.uid, { lat: S.myPos.lat, lng: S.myPos.lng, acc: S.myPos.acc, posAt: now(), online: true, lastSeen: now(), ...batFields() });
 }
 
 function sendPositionNow() {
@@ -957,10 +964,12 @@ function renderSheet() {
         const on = isOnline(uid, m);
         const status = m.status && m.statusAt > now() - RULES.statusTtlMin * MIN ? m.status : '';
         const pos = isMe ? (S.myPos ? tr('pos_sent') : (S.geoError || tr('pos_waiting'))) : (m.lat != null ? tr('pos_ago', { a: now() - m.posAt < MIN ? tr('lt1') : ago(m.posAt) }) : tr('never_pos'));
+        const bat = (isMe ? batFields() : m).bat;
+        const batTxt = bat != null ? `<span class="${bat <= LOW_BAT && !(isMe ? batFields() : m).chg ? 'lowbat' : ''}">${tr('bat_label', { p: bat })}${(isMe ? batFields() : m).chg ? ' · ' + tr('charging') : ''}</span>` : '';
         const pres = on ? tr('online_now') : (seenAt(m) ? tr('offline_seen', { a: now() - seenAt(m) < MIN ? tr('lt1') : ago(seenAt(m)) }) : tr('offline_short'));
         const can = !isMe && m.lat != null;
         return `<button class="li" ${can ? `data-act="focus" data-v="${uid}"` : 'disabled'} style="border:none;color:inherit;text-align:left;width:100%"><span class="d" style="background:${esc(m.color)}"></span>
-          <span class="n" style="display:flex;flex-direction:column;gap:2px">${esc(isMe ? tr('me') : m.pseudo)}${status ? ' · ' + esc(trStatus(status)) : ''}<span class="note" style="font-weight:400">${esc(pos)}</span></span>
+          <span class="n" style="display:flex;flex-direction:column;gap:2px">${esc(isMe ? tr('me') : m.pseudo)}${status ? ' · ' + esc(trStatus(status)) : ''}<span class="note" style="font-weight:400">${esc(pos)}${batTxt ? ' · ' + batTxt : ''}</span></span>
           <span class="v pres ${on ? 'on' : ''}">${esc(pres)}</span></button>`;
       }).join('');
     body = `<h2>${tr('members_title')}</h2><div class="list">${rows}</div>

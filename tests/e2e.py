@@ -18,6 +18,8 @@ with sync_playwright() as p:
     browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     ce = browser.new_context(geolocation={'latitude': 12.9521, 'longitude': 101.0209}, **PHONE)
     ct = browser.new_context(geolocation={'latitude': 12.9530, 'longitude': 101.0225}, **PHONE)
+    # Tom a 15 % de batterie (Chrome Android donne la batterie, l'iPhone non)
+    ct.add_init_script("navigator.getBattery = () => Promise.resolve({ level: 0.15, charging: false })")
     eric, tom = ce.new_page(), ct.new_page()
     errors = []
     for pg, n in ((eric, 'eric'), (tom, 'tom')):
@@ -60,7 +62,8 @@ with sync_playwright() as p:
     expect(eric.locator('.ff-friend .lbl', has_text='Tom')).to_be_visible(timeout=10000)
     expect(tom.locator('.ff-friend .lbl', has_text='Eric')).to_be_visible(timeout=10000)
     expect(eric.locator('#top-meta')).to_contain_text('2 amis · 2 en ligne')
-    step('positions partagées et affichées')
+    expect(eric.locator('.ff-friend .lbl', has_text='Tom')).to_contain_text('15 %')
+    step('positions partagées et affichées (+ batterie faible de Tom)')
 
     # 3b. Présence : Tom met l'appli en arrière-plan, puis revient
     hide = "Object.defineProperty(document, 'hidden', {configurable: true, get: () => %s}); document.dispatchEvent(new Event('visibilitychange'))"
@@ -70,6 +73,7 @@ with sync_playwright() as p:
     eric.click('#top-meta')
     expect(eric.locator('.sheet .li', has_text='Tom')).to_contain_text("hors ligne · vu il y a")
     expect(eric.locator('.sheet .pres.on')).to_have_count(1)
+    expect(eric.locator('.sheet .li', has_text='Tom')).to_contain_text('batterie 15 %')
     eric.screenshot(path=f'{OUT}/3c-presence.png')
     eric.click('.sheet [data-act=close]')
     tom.evaluate(hide % 'false')
