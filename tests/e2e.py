@@ -135,11 +135,11 @@ with sync_playwright() as p:
     eric.screenshot(path=f'{OUT}/6-commande-arrive.png')
     step('tournée : bandeau commande en cours, lieu de rendez-vous, "Commandé, j\'arrive"')
 
-    # 10. Besoin d'aide
-    eric.click('[data-act=status][data-v="Besoin d\'aide"]')
+    # 10. SOS
+    eric.click('[data-act=status][data-v="SOS"]')
     eric.click('[data-act=helpok]')
-    expect(tom.locator('.toast.urgent', has_text="Eric a besoin d'aide")).to_be_visible()
-    step('alerte "Besoin d\'aide" reçue')
+    expect(tom.locator('.toast.urgent', has_text="SOS de Eric")).to_be_visible()
+    step('SOS reçu')
 
     # 10b. Un ami qui refuse la localisation : il est prévenu, et les autres le voient dans la liste
     cg = browser.new_context(**{**PHONE, 'permissions': []})

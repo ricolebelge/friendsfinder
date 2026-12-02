@@ -10,7 +10,7 @@ const COLORS = [
   ['Turquoise', '#2DD4BF'], ['Citron', '#D9F99D'], ['Corail', '#FB7185'], ['Blanc', '#F2F2F5'],
   ['Jaune', '#FDE047'], ['Vert', '#4ADE80'], ['Lavande', '#C4B5FD'], ['Ciel', '#7DD3FC']
 ];
-const HELP = "Besoin d'aide";
+const HELP = 'SOS';
 const BAR = 'Au bar';
 const STATUSES = ['Je suis plein', "J'ai faim", 'Fatigué', BAR, 'Toilettes', 'Batterie faible', 'Je rentre', HELP];
 const DRINKS = ['Bière', 'Eau', 'Soft', 'Cocktail', 'Café', 'Rien'];
@@ -201,7 +201,7 @@ function detectMembers(prev, docs) {
     const p = prev[id] || {};
     if (m.status && fresh(m.statusAt) && m.statusAt !== p.statusAt) {
       if (m.status === HELP) {
-        toast(`${m.pseudo} a besoin d'aide !`, { color: m.color, urgent: true, sticky: true, btn: 'Voir', onBtn: () => focusMember(id) });
+        toast(`SOS de ${m.pseudo} !`, { color: m.color, urgent: true, sticky: true, btn: 'Voir', onBtn: () => focusMember(id) });
       } else if (m.status !== BAR) {
         toast(`${m.pseudo} : ${m.status}`, { color: m.color });
       }
@@ -474,7 +474,7 @@ document.addEventListener('click', (e) => {
     case 'delay': S.delay = +v; renderSheet(); break;
     case 'saverdv': saveRdv(); break;
     case 'status': doStatus(v); break;
-    case 'helpok': setStatus(HELP); sendPositionNow(); closeSheet(); toast('Alerte envoyée à tout le groupe avec ta position', { urgent: true }); break;
+    case 'helpok': setStatus(HELP); sendPositionNow(); closeSheet(); toast('SOS envoyé à tout le groupe avec ta position', { urgent: true }); break;
     case 'drink': pickDrink(v); break;
     case 'opentournee': openTournee(); break;
     case 'tournee': openSheet({ type: 'tournee' }); break;
@@ -659,8 +659,8 @@ function renderSheet() {
       <p class="note">« Position jamais reçue » : la personne doit autoriser la localisation pour ce site (navigateur et réglages du téléphone), puis rouvrir l'appli.</p>
       <button class="btn small ghost" data-act="close">Fermer</button>`;
   } else if (s.type === 'help') {
-    body = `<h2>Besoin d'aide ?</h2><p class="note">Tout le groupe reçoit une alerte avec ta position.</p>
-      <button class="btn red" data-act="helpok">Envoyer l'alerte</button><button class="btn small ghost" data-act="close">Annuler</button>`;
+    body = `<h2>Lancer un SOS ?</h2><p class="note">Tout le groupe reçoit une alerte avec ta position.</p>
+      <button class="btn red" data-act="helpok">Envoyer le SOS</button><button class="btn small ghost" data-act="close">Annuler</button>`;
   } else if (s.type === 'new') {
     mask = false;
     const t = newRdvTime();
