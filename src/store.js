@@ -36,10 +36,10 @@ async function openFirestore(sid) {
 
   return {
     watch(coll, cb) {
-      return onSnapshot(collection(db, 'sessions', sid, coll), (snap) => {
+      return onSnapshot(collection(db, 'sessions', sid, coll), { includeMetadataChanges: true }, (snap) => {
         const out = {};
         snap.forEach((d) => { out[d.id] = d.data(); });
-        cb(out);
+        cb(out, snap.metadata.fromCache);
       }, (err) => console.error('Firestore', coll, err));
     },
     set(coll, id, data, merge = true) {

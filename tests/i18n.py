@@ -84,6 +84,30 @@ with sync_playwright() as p:
     eric.screenshot(path=f'{OUT}/i18n-en-main.png')
     print('OK - changement de langue par le drapeau')
 
+    # Icône de l'écran d'accueil (lien sans session) : on revient sur la dernière session
+    fluffy.goto(f'{BASE}?{MOCK}')
+    expect(fluffy.locator('[data-act=ping]')).to_have_text('Where are you?')
+    assert f's={sid}' in fluffy.url, fluffy.url
+    print('OK - lien sans session : retour à la dernière session')
+
+    # Changer de session : écran de création avec les sessions récentes
+    fluffy.click('#top-meta'); fluffy.click('[data-act=newsession]')
+    expect(fluffy.locator('[data-act=create]')).to_be_visible()
+    expect(fluffy.locator('[data-act=gosession]')).to_contain_text('TML Thaïlande')
+    print('OK - changer de session + sessions récentes')
+
+    # Session sans activité depuis plus de 24 h : terminée, on peut la rouvrir
+    late_ctx = phone(b, 'fr-BE', 12.95, 101.02)
+    late = late_ctx.new_page()
+    late.on('pageerror', lambda e: errors.append(str(e)))
+    late.clock.install(time=__import__('time').time() + 25 * 3600)
+    late.goto(f'{BASE}?s={sid}&{MOCK}')
+    expect(late.locator('h1')).to_have_text('Session terminée')
+    late.screenshot(path=f'{OUT}/session-terminee.png')
+    late.click('[data-act=reopen]')
+    expect(late.locator('[data-act=join]')).to_be_visible()
+    print('OK - session terminée après 24 h sans activité, puis rouverte')
+
     assert not errors, errors
     print('OK - aucune erreur JavaScript')
     b.close()

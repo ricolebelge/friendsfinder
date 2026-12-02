@@ -79,7 +79,7 @@ function getUid() {
 // ---------- Etat ----------
 const S = {
   sid: null, store: null, uid: getUid(), me: null,
-  members: {}, rdvs: {}, meta: {}, ready: { members: false, rdvs: false, meta: false },
+  members: {}, rdvs: {}, meta: {}, ready: { members: false, rdvs: false, meta: false }, server: {},
   startedAt: now(), started: false, sheet: null, newPin: null, delay: 30,
   myPos: null, lastSent: null, centered: false, geoError: null,
   form: { name: 'TML Thaïlande', pseudo: '', color: null }, mk: {}, pk: {}, newMk: null, map: null
@@ -89,6 +89,10 @@ const root = $('#root');
 // ---------- Démarrage ----------
 const params = new URLSearchParams(location.search);
 S.sid = params.get('s');
+if (!S.sid && !params.has('new') && lsGet('ff:last')) {
+  S.sid = lsGet('ff:last');
+  history.replaceState(null, '', sessionUrl(S.sid));
+}
 if (S.sid) boot(); else renderCreate();
 
 function sessionUrl(sid) {
@@ -108,10 +112,14 @@ async function boot() {
     return;
   }
   S.me = lsGet('ff:' + S.sid);
-  S.store.watch('members', (d) => onData('members', d));
-  S.store.watch('rdvs', (d) => onData('rdvs', d));
-  S.store.watch('meta', (d) => onData('meta', d));
-  if (S.me) startApp(); else renderJoin();
+  S.store.watch('members', (d, c) => onData('members', d, c));
+  S.store.watch('rdvs', (d, c) => onData('rdvs', d, c));
+  S.store.watch('meta', (d, c) => onData('meta', d, c));
+  if (S.me) {
+    // On attend les données (3 s max, pour le mode hors réseau) afin de vérifier que la session est encore active.
+    root.innerHTML = '<div class="join"><h1>Friendsfinder</h1></div>';
+    setTimeout(() => { if (!S.started && !S.ended) startApp(); }, 3000);
+  } else renderJoin();
 }
 
 // ---------- Ecrans d'accueil ----------
@@ -130,6 +138,7 @@ function renderCreate() {
     <div class="field"><label for="f-pseudo">${tr('your_nick')}</label><input id="f-pseudo" maxlength="20" placeholder="${tr('ex', { n: 'Eric' })}" value="${esc(S.form.pseudo)}"></div>
     <div class="field"><span class="lab">${tr('your_color')}</span><div class="swatches" id="sw">${swatchesHtml([])}</div></div>
     <button class="btn" data-act="create" style="margin-top:auto">${tr('create_btn')}</button>
+    ${recentHtml()}
     <p class="err hidden" id="f-err"></p>
   </div><div id="sheet-root"></div>`;
   if (S.sheet) renderSheet();
@@ -150,6 +159,12 @@ function renderJoin() {
     <p class="err hidden" id="f-err"></p>
   </div><div id="sheet-root"></div>`;
   if (S.sheet) renderSheet();
+}
+
+function recentHtml() {
+  const list = (lsGet('ff:sessions') || []);
+  if (!list.length) return '';
+  return `<div class="field"><span class="lab">${tr('recent_sessions')}</span><div class="list">${list.map((x) => `<button class="li" data-act="gosession" data-v="${esc(x.sid)}" style="border:none;color:inherit;width:100%;text-align:left"><span class="n">${esc(x.name || x.sid)}</span><span class="v">${new Date(x.at).toLocaleDateString(LANG, { day: 'numeric', month: 'short' })}</span></button>`).join('')}</div></div>`;
 }
 
 function flagsHtml() {
@@ -177,9 +192,9 @@ async function doCreate() {
   try { S.store = await openStore(S.sid); } catch (e) { return formError(e.message); }
   await S.store.set('meta', 'info', { name: S.form.name, by: S.uid, byName: S.form.pseudo, createdAt: now() }, false);
   saveMe();
-  S.store.watch('members', (d) => onData('members', d));
-  S.store.watch('rdvs', (d) => onData('rdvs', d));
-  S.store.watch('meta', (d) => onData('meta', d));
+  S.store.watch('members', (d, c) => onData('members', d, c));
+  S.store.watch('rdvs', (d, c) => onData('rdvs', d, c));
+  S.store.watch('meta', (d, c) => onData('meta', d, c));
   startApp();
   openSheet({ type: 'invite', first: true });
 }
@@ -200,12 +215,58 @@ function saveMe() {
 }
 
 // ---------- Données temps réel ----------
-function onData(coll, docs) {
+// Dernière activité de la session : présence, positions, statuts, RDV, tournée, SOS...
+function lastActivity() {
+  let t = 0;
+  const bump = (v) => { if (typeof v === 'number' && v > t) t = v; };
+  for (const m of Object.values(S.members)) ['lastSeen', 'posAt', 'statusAt', 'hotAt', 'joinedAt'].forEach((k) => bump(m && m[k]));
+  for (const r of Object.values(S.rdvs)) bump(r && r.createdAt);
+  const meta = S.meta;
+  bump(meta.info && meta.info.createdAt); bump(meta.info && meta.info.reopenedAt);
+  bump(meta.ping && meta.ping.at); bump(meta.sos && meta.sos.at);
+  bump(meta.tournee && meta.tournee.openedAt); bump(meta.tournee && meta.tournee.closedAt);
+  for (const pl of Object.values(meta.places || {})) bump(pl && pl.at);
+  return t;
+}
+
+function checkExpired() {
+  // Uniquement sur des données confirmées par le serveur : le cache local peut être ancien.
+  if (S.expiryChecked || !(S.server.members && S.server.rdvs && S.server.meta)) return false;
+  S.expiryChecked = true;
+  const last = lastActivity();
+  if (last && last < now() - RULES.sessionIdleMs) { renderEnded(last); return true; }
+  return false;
+}
+
+function renderEnded(last) {
+  S.ended = true;
+  const name = (S.meta.info && S.meta.info.name) || '';
+  root.innerHTML = `<div class="join">${flagsHtml()}
+    <div style="margin-top:24px"><p class="sub">${esc(name)}</p><h1 style="margin-top:4px">${tr('ended_title')}</h1>
+    <p class="sub">${tr('ended_note', { d: new Date(last).toLocaleString(LANG, { weekday: 'long', hour: '2-digit', minute: '2-digit' }) })}</p></div>
+    <button class="btn" style="margin-top:auto" data-act="newsession">${tr('new_session')}</button>
+    <button class="btn ghost" data-act="reopen">${tr('reopen')}</button>
+  </div><div id="sheet-root"></div>`;
+}
+
+function rememberSession() {
+  lsSet('ff:last', S.sid);
+  const name = (S.meta.info && S.meta.info.name) || (S.form && S.form.name) || '';
+  const list = (lsGet('ff:sessions') || []).filter((x) => x.sid !== S.sid);
+  list.unshift({ sid: S.sid, name, at: now() });
+  lsSet('ff:sessions', list.slice(0, 8));
+}
+
+function onData(coll, docs, fromCache) {
   const prev = S[coll];
   S[coll] = docs;
   S.ready[coll] = true;
+  if (!fromCache) S.server[coll] = true;
+  if (S.ended) return;
+  if (checkExpired()) return;
   if (!S.started) {
-    if (!S.me && S.sid) renderJoin();
+    if (S.me) { if (S.ready.members && S.ready.rdvs && S.ready.meta) startApp(); }
+    else if (S.sid) renderJoin();
     return;
   }
   if (coll === 'members') detectMembers(prev, docs);
@@ -285,6 +346,7 @@ function detectMeta(prev, docs) {
 // ---------- Appli principale ----------
 function startApp() {
   S.started = true;
+  rememberSession();
   root.innerHTML = `<div class="app">
     <div class="top">
       <div style="min-width:0"><div class="title">Friendsfinder</div><button class="meta linkbtn" id="top-meta" data-act="members"></button></div>
@@ -508,7 +570,7 @@ function onPos(p) {
 // Présence : "en ligne" = appli ouverte au premier plan, signalée toutes les 2 min.
 const isOnline = (id, m) => id === S.uid || (m && m.online !== false && (m.lastSeen || m.posAt || 0) > now() - RULES.onlineWindowMs);
 function presence(online) {
-  if (!S.store || !S.me) return;
+  if (!S.store || !S.me || S.ended) return;
   S.lastPresence = now();
   S.store.set('members', S.uid, { online, lastSeen: now() });
 }
@@ -517,7 +579,7 @@ function presenceTick() {
 }
 
 function sendPos() {
-  if (!S.myPos || !S.store) return;
+  if (!S.myPos || !S.store || S.ended) return;
   S.lastSent = { lat: S.myPos.lat, lng: S.myPos.lng, t: now() };
   S.lastPresence = now();
   S.store.set('members', S.uid, { lat: S.myPos.lat, lng: S.myPos.lng, acc: S.myPos.acc, posAt: now(), online: true, lastSeen: now() });
@@ -552,6 +614,13 @@ document.addEventListener('click', (e) => {
     case 'invite': openSheet({ type: 'invite' }); break;
     case 'members': openSheet({ type: 'members' }); break;
     case 'langsheet': openSheet({ type: 'lang' }); break;
+    case 'newsession': lsSet('ff:last', null); location.href = location.origin + location.pathname + '?new=1'; break;
+    case 'gosession': location.href = location.origin + location.pathname + '?s=' + v; break;
+    case 'reopen':
+      S.store.set('meta', 'info', { reopenedAt: now() });
+      S.ended = false; S.expiryChecked = true;
+      if (S.me) startApp(); else renderJoin();
+      break;
     case 'guide': readForm(); openSheet({ type: 'guide' }); break;
     case 'lang': setLang(v); location.reload(); break;
     case 'focus': closeSheet(); focusMember(v); break;
@@ -867,6 +936,7 @@ function renderSheet() {
       }).join('');
     body = `<h2>${tr('members_title')}</h2><div class="list">${rows}</div>
       <p class="note">${tr('never_pos_note')}</p>
+      <button class="btn small ghost" data-act="newsession">${tr('change_session')}</button>
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'places') {
     const blocks = PLACES.map(([kind, label]) => {

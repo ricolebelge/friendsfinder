@@ -58,7 +58,7 @@ const fr = {
   tour_title: 'Tournée', no_tour: 'Pas de tournée en cours.', open_tour: 'Je vais au bar : ouvrir une tournée', to_order: 'À commander :', nobody_ordered: "Personne n'a encore commandé.",
   meet_title: 'On se retrouve', meet_rdv_chip: 'RDV {h}', tour_open_note: 'Commande en cours · se ferme seule dans {m} min',
   ordered_btn: "Commandé, j'arrive avec la commande", cancel_tour: 'Annuler la tournée', coming_title_me: "J'arrive avec la commande", coming_title: '{n} arrive avec la commande', ordered_at: 'Commandé à {h}',
-  lang_title: 'Langue', guide_title: "Mode d'emploi", guide_link: 'Comment ça marche ?', guide_aria: "Mode d'emploi", got_it: "C'est parti !", online_now: 'en ligne', offline_short: 'hors ligne', offline_seen: 'hors ligne · vu il y a {a}', pos_ago: 'position : il y a {a}',
+  lang_title: 'Langue', ended_title: 'Session terminée', ended_note: 'Aucune activité depuis plus de 24 h (dernière : {d}).', new_session: 'Créer une nouvelle session', reopen: 'Rouvrir cette session', change_session: 'Changer de session', recent_sessions: 'Mes sessions récentes', guide_title: "Mode d'emploi", guide_link: 'Comment ça marche ?', guide_aria: "Mode d'emploi", got_it: "C'est parti !", online_now: 'en ligne', offline_short: 'hors ligne', offline_seen: 'hors ligne · vu il y a {a}', pos_ago: 'position : il y a {a}',
   'st:Je suis plein': 'Je suis plein', "st:J'ai faim": "J'ai faim", 'st:Fatigué': 'Fatigué', 'st:Au bar': 'Au bar', 'st:Toilettes': 'Toilettes', 'st:Batterie faible': 'Batterie faible', 'st:Je rentre': 'Je rentre', 'st:SOS': 'SOS'
 };
 
@@ -117,7 +117,7 @@ const en = {
   tour_title: 'Round', no_tour: 'No round in progress.', open_tour: "I'm going to the bar: start a round", to_order: 'To order:', nobody_ordered: 'Nobody has ordered yet.',
   meet_title: 'Meet at', meet_rdv_chip: 'Meetup {h}', tour_open_note: 'Order in progress · closes automatically in {m} min',
   ordered_btn: "Ordered, I'm coming with the drinks", cancel_tour: 'Cancel the round', coming_title_me: "I'm coming with the order", coming_title: '{n} is coming with the order', ordered_at: 'Ordered at {h}',
-  lang_title: 'Language', guide_title: 'How it works', guide_link: 'How does it work?', guide_aria: 'How it works', got_it: "Let's go!", online_now: 'online', offline_short: 'offline', offline_seen: 'offline · seen {a} ago', pos_ago: 'location: {a} ago',
+  lang_title: 'Language', ended_title: 'Session ended', ended_note: 'No activity for more than 24 h (last: {d}).', new_session: 'Create a new session', reopen: 'Reopen this session', change_session: 'Switch session', recent_sessions: 'My recent sessions', guide_title: 'How it works', guide_link: 'How does it work?', guide_aria: 'How it works', got_it: "Let's go!", online_now: 'online', offline_short: 'offline', offline_seen: 'offline · seen {a} ago', pos_ago: 'location: {a} ago',
   'st:Je suis plein': "I'm wasted", "st:J'ai faim": "I'm hungry", 'st:Fatigué': 'Tired', 'st:Au bar': 'At the bar', 'st:Toilettes': 'Toilets', 'st:Batterie faible': 'Low battery', 'st:Je rentre': 'Heading home', 'st:SOS': 'SOS'
 };
 
@@ -176,7 +176,7 @@ const es = {
   tour_title: 'Ronda', no_tour: 'No hay ronda en curso.', open_tour: 'Voy a la barra: abrir una ronda', to_order: 'Para pedir:', nobody_ordered: 'Nadie ha pedido aún.',
   meet_title: 'Nos vemos en', meet_rdv_chip: 'Quedada {h}', tour_open_note: 'Pedido en curso · se cierra solo en {m} min',
   ordered_btn: 'Pedido hecho, voy con las bebidas', cancel_tour: 'Cancelar la ronda', coming_title_me: 'Voy con el pedido', coming_title: '{n} llega con el pedido', ordered_at: 'Pedido a las {h}',
-  lang_title: 'Idioma', guide_title: 'Cómo funciona', guide_link: '¿Cómo funciona?', guide_aria: 'Cómo funciona', got_it: '¡Vamos!', online_now: 'en línea', offline_short: 'desconectado', offline_seen: 'desconectado · visto hace {a}', pos_ago: 'ubicación: hace {a}',
+  lang_title: 'Idioma', ended_title: 'Sesión terminada', ended_note: 'Sin actividad desde hace más de 24 h (última: {d}).', new_session: 'Crear una sesión nueva', reopen: 'Reabrir esta sesión', change_session: 'Cambiar de sesión', recent_sessions: 'Mis sesiones recientes', guide_title: 'Cómo funciona', guide_link: '¿Cómo funciona?', guide_aria: 'Cómo funciona', got_it: '¡Vamos!', online_now: 'en línea', offline_short: 'desconectado', offline_seen: 'desconectado · visto hace {a}', pos_ago: 'ubicación: hace {a}',
   'st:Je suis plein': 'Voy pedo', "st:J'ai faim": 'Tengo hambre', 'st:Fatigué': 'Cansado', 'st:Au bar': 'En la barra', 'st:Toilettes': 'Baño', 'st:Batterie faible': 'Batería baja', 'st:Je rentre': 'Me voy a casa', 'st:SOS': 'SOS'
 };
 

@@ -29,5 +29,6 @@ export const RULES = {
   tourneeTtlMin: 15, // une tournée se ferme seule après 15 min
   pingTtlMin: 10, // une demande "Où êtes-vous ?" est valable 10 min
   presenceMs: 2 * 60 * 1000, // l'appli ouverte signale sa présence toutes les 2 min
-  onlineWindowMs: 5 * 60 * 1000 // sans signal depuis 5 min, l'ami passe hors ligne
+  onlineWindowMs: 5 * 60 * 1000, // sans signal depuis 5 min, l'ami passe hors ligne
+  sessionIdleMs: 24 * 60 * 60 * 1000 // une session sans aucune activité depuis 24 h est terminée
 };
