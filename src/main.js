@@ -354,9 +354,9 @@ function renderStatuses() {
   const active = mine.status && mine.statusAt > now() - RULES.statusTtlMin * MIN ? mine.status : null;
   const st = (s) => `<button class="st ${s === HELP ? 'urgent' : ''} ${active === s ? 'on' : ''}" data-act="status" data-v="${esc(s)}">${esc(s)}</button>`;
   const hotOn = mine.hotAt && mine.hotAt > now() - HOT_TTL_MIN * MIN;
-  el.innerHTML = STATUSES.filter((s) => s !== HELP).map(st).join('')
-    + `<button class="st hot ${hotOn ? 'on' : ''}" data-act="hot">Set top ici</button>`
-    + `<button class="st" data-act="places">Taxi / Parking</button>`
+  el.innerHTML = `<button class="st hot ${hotOn ? 'on' : ''}" data-act="hot">Set top ici</button>`
+    + STATUSES.filter((s) => s !== HELP).map(st).join('')
+    + `<button class="st taxi" data-act="places">Taxi / Parking</button>`
     + st(HELP);
 }
 
