@@ -147,3 +147,11 @@ button { cursor: pointer; color: inherit; }
 
 .lowbat { color: var(--red); font-weight: 700; }
 .ff-friend .lbl .lowbat { color: #FF8A8E; }
+
+/* Pose d'un RDV : la carte prend toute la place libre au-dessus du panneau */
+.app.placing #tiles, .app.placing #sosbanner, .app.placing #tbanner, .app.placing .actions, .app.placing .statuses { display: none; }
+.app.placing { padding-bottom: var(--sheet-h, 50dvh); }
+.sheet.nomask { max-height: 50dvh; gap: 10px; padding-top: 14px; }
+.sheet.nomask h2 { font-size: 18px; }
+.sheet.nomask .field input { height: 44px; }
+.sheet.nomask .chip { height: 42px; }

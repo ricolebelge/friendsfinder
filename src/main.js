@@ -939,6 +939,16 @@ function renderSheet() {
   const rootEl = $('#sheet-root'); if (!rootEl) return;
   const s = S.sheet;
   const banner = $('#banner'); if (banner) banner.classList.toggle('hidden', !(s && s.type === 'new'));
+  // Pose d'un RDV : on masque tout sauf la carte pour qu'elle reste visible au-dessus du panneau, même sur petit écran.
+  const app = $('.app');
+  const placing = !!(s && s.type === 'new');
+  if (app && app.classList.contains('placing') !== placing) {
+    app.classList.toggle('placing', placing);
+    if (S.map) setTimeout(() => {
+      S.map.invalidateSize();
+      if (placing && S.newPin) S.map.panTo([S.newPin.lat, S.newPin.lng], { animate: false });
+    }, 0);
+  }
   if (!s) { rootEl.innerHTML = ''; return; }
   let body = '', mask = true;
   if (s.type === 'invite') {
@@ -1021,7 +1031,7 @@ function renderSheet() {
     mask = false;
     const t = newRdvTime();
     body = `<h2>${tr('new_rdv_title')}</h2>
-      <p class="note">${tr('new_rdv_note')}</p>
+      <p class="note" style="margin:0">${tr('new_rdv_note')}</p>
       <div class="chips">${RULES.rdvDelays.map((m) => `<button class="chip ${S.delay === m ? 'on' : ''}" data-act="delay" data-v="${m}">${m === 60 ? '1 h' : m + ' min'}</button>`).join('')}</div>
       <p class="note">${tr('rdv_at_pre')}<b style="color:var(--text)" id="new-time">${hhmm(t)}</b>${tr('rdv_at_post')}</p>
       <div class="field"><label for="repere">${tr('landmark')}</label><input id="repere" maxlength="60" placeholder="${tr('landmark_ph')}"></div>
@@ -1081,6 +1091,10 @@ function renderSheet() {
   }
   const keep = $('#repere') ? $('#repere').value : null;
   rootEl.innerHTML = `${mask ? '<div class="sheet-back" data-act="close"></div>' : ''}<div class="sheet ${mask ? '' : 'nomask'}" role="dialog">${body}</div>`;
+  if (s.type === 'new') {
+    const sh = $('.sheet'), app = $('.app');
+    if (sh && app) { app.style.setProperty('--sheet-h', sh.offsetHeight + 'px'); setTimeout(() => S.map && S.map.invalidateSize(), 0); }
+  }
   if (keep !== null && $('#repere')) $('#repere').value = keep;
   if (s.type === 'new') renderNewPin();
 }
