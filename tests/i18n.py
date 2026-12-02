@@ -96,6 +96,22 @@ with sync_playwright() as p:
     expect(fluffy.locator('[data-act=gosession]')).to_contain_text('TML Thaïlande')
     print('OK - changer de session + sessions récentes')
 
+    # Coller un lien d'invitation depuis l'écran de création
+    fluffy.fill('#f-link', f'https://ricolebelge.github.io/friendsfinder/?s={sid}')
+    fluffy.click('[data-act=openlink]')
+    expect(fluffy.locator('[data-act=ping]')).to_be_visible()
+    print('OK - coller un lien d\'invitation')
+
+    # Patri change de téléphone : elle reprend sa place en touchant son nom
+    patri.evaluate("window.dispatchEvent(new Event('pagehide'))")
+    patri2 = phone(b, 'es-ES', 12.9515, 101.0200).new_page()
+    patri2.on('pageerror', lambda e: errors.append(str(e)))
+    patri2.goto(f'{BASE}?s={sid}&{MOCK}')
+    patri2.locator('[data-act=claim]', has_text='Patri').click()
+    expect(patri2.locator('.st.on')).to_have_text('Tengo hambre')
+    expect(eric.locator('#top-meta')).to_contain_text('3 friends')
+    print('OK - reprendre sa place depuis un autre téléphone (pas de doublon)')
+
     # Session sans activité depuis plus de 24 h : terminée, on peut la rouvrir
     late_ctx = phone(b, 'fr-BE', 12.95, 101.02)
     late = late_ctx.new_page()

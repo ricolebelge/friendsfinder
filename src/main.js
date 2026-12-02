@@ -111,6 +111,7 @@ async function boot() {
     root.innerHTML = `<div class="join"><h1>Oups</h1><p class="err">${esc(e.message)}</p></div>`;
     return;
   }
+  S.uid = lsGet('ff:uid:' + S.sid) || S.uid;
   S.me = lsGet('ff:' + S.sid);
   S.store.watch('members', (d, c) => onData('members', d, c));
   S.store.watch('rdvs', (d, c) => onData('rdvs', d, c));
@@ -138,6 +139,7 @@ function renderCreate() {
     <div class="field"><label for="f-pseudo">${tr('your_nick')}</label><input id="f-pseudo" maxlength="20" placeholder="${tr('ex', { n: 'Eric' })}" value="${esc(S.form.pseudo)}"></div>
     <div class="field"><span class="lab">${tr('your_color')}</span><div class="swatches" id="sw">${swatchesHtml([])}</div></div>
     <button class="btn" data-act="create" style="margin-top:auto">${tr('create_btn')}</button>
+    ${pasteHtml()}
     ${recentHtml()}
     <p class="err hidden" id="f-err"></p>
   </div><div id="sheet-root"></div>`;
@@ -156,9 +158,24 @@ function renderJoin() {
     <div class="field"><span class="lab">${tr('your_color')}</span><div class="swatches" id="sw">${swatchesHtml(taken)}</div></div>
     <p class="note" style="margin-top:auto">${tr('privacy_note')}</p>
     <button class="btn" data-act="join">${tr('join_btn')}</button>
+    ${claimHtml()}
     <p class="err hidden" id="f-err"></p>
   </div><div id="sheet-root"></div>`;
   if (S.sheet) renderSheet();
+}
+
+// Un ami qui a changé de téléphone ou de navigateur reprend sa place (même nom, couleur, RDV).
+function claimHtml() {
+  const others = Object.entries(S.members).filter(([id, m]) => id !== S.uid && m && m.pseudo && !isOnline(id, m));
+  if (!others.length) return '';
+  return `<div class="field"><span class="lab">${tr('claim_title')}</span><p class="note" style="margin:0">${tr('claim_note')}</p>
+    <div class="list">${others.map(([id, m]) => `<button class="li" data-act="claim" data-v="${esc(id)}" style="border:none;color:inherit;width:100%;text-align:left"><span class="d" style="background:${esc(m.color)}"></span><span class="n">${esc(m.pseudo)}</span><span class="v">${tr('claim_btn')}</span></button>`).join('')}</div></div>`;
+}
+
+// Coller un lien d'invitation (utile dans l'appli installée sur iPhone, sans barre d'adresse).
+function pasteHtml() {
+  return `<div class="field"><label for="f-link">${tr('paste_title')}</label>
+    <div class="row" style="display:flex;gap:8px"><input id="f-link" style="flex:1;min-width:0" placeholder="https://...?s=..."><button class="btn small" data-act="openlink">${tr('join_btn')}</button></div></div>`;
 }
 
 function recentHtml() {
@@ -615,6 +632,18 @@ document.addEventListener('click', (e) => {
     case 'members': openSheet({ type: 'members' }); break;
     case 'langsheet': openSheet({ type: 'lang' }); break;
     case 'newsession': lsSet('ff:last', null); location.href = location.origin + location.pathname + '?new=1'; break;
+    case 'claim': {
+      const m = S.members[v]; if (!m) break;
+      lsSet('ff:uid:' + S.sid, v); S.uid = v;
+      S.me = { pseudo: m.pseudo, color: m.color }; lsSet('ff:' + S.sid, S.me);
+      startApp(); break;
+    }
+    case 'openlink': {
+      const raw = ($('#f-link') && $('#f-link').value.trim()) || '';
+      const m = raw.match(/[?&]s=([a-z0-9]+)/i) || raw.match(/^([a-z0-9]{8,20})$/i);
+      if (!m) { formError(tr('paste_err')); break; }
+      location.href = location.origin + location.pathname + '?s=' + m[1]; break;
+    }
     case 'gosession': location.href = location.origin + location.pathname + '?s=' + v; break;
     case 'reopen':
       S.store.set('meta', 'info', { reopenedAt: now() });
