@@ -211,8 +211,8 @@ export function tr(key, ...args) {
 // Les statuts et les boissons sont enregistrés en français : on les traduit à l'affichage.
 export const trStatus = (st) => (st ? tr('st:' + st) : '');
 const DRINK_WORDS = {
-  en: [['Petite bière', 'Small beer'], ['Grande bière', 'Large beer'], ['Eau pétillante', 'Sparkling water'], ['Eau plate', 'Still water'], ['Rhum', 'Rum'], [' sec', ' neat']],
-  es: [['Petite bière', 'Cerveza pequeña'], ['Grande bière', 'Cerveza grande'], ['Eau pétillante', 'Agua con gas'], ['Eau plate', 'Agua sin gas'], ['Rhum', 'Ron'], [' sec', ' solo']]
+  en: [['Coca Zéro', 'Coca Zero'], ['Petite bière', 'Small beer'], ['Grande bière', 'Large beer'], ['Eau pétillante', 'Sparkling water'], ['Eau plate', 'Still water'], ['Rhum', 'Rum'], [' sec', ' neat']],
+  es: [['Coca Zéro', 'Coca Zero'], ['Petite bière', 'Cerveza pequeña'], ['Grande bière', 'Cerveza grande'], ['Eau pétillante', 'Agua con gas'], ['Eau plate', 'Agua sin gas'], ['Rhum', 'Ron'], [' sec', ' solo']]
 };
 export function trDrink(d) {
   if (!d) return d;

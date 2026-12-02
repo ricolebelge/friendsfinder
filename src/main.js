@@ -20,7 +20,7 @@ const STATUSES = ['Je suis plein', "J'ai faim", 'Fatigué', BAR, 'Toilettes', 'B
 const PLACES = [['taxi', tr('place_taxi'), 'T'], ['parking', tr('place_parking'), 'P']];
 const HOT_TTL_MIN = 30;
 const BEERS = ['Petite bière', 'Grande bière'];
-const SOFTS = ['Coca', 'Fanta', 'Sprite', 'Eau plate', 'Eau pétillante', 'Red Bull'];
+const SOFTS = ['Coca', 'Coca Zéro', 'Coca Light', 'Fanta', 'Sprite', 'Eau plate', 'Eau pétillante', 'Red Bull'];
 const SPIRITS = ['Whisky', 'Vodka', 'Rhum'];
 const DRINK_CATS = ['Bières', 'Softs', 'Alcools'];
 function drinkCat(d) {
