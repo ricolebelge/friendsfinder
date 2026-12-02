@@ -13,7 +13,16 @@ const COLORS = [
 const HELP = 'SOS';
 const BAR = 'Au bar';
 const STATUSES = ['Je suis plein', "J'ai faim", 'Fatigué', BAR, 'Toilettes', 'Batterie faible', 'Je rentre', HELP];
-const DRINKS = ['Bière', 'Eau', 'Soft', 'Cocktail', 'Café', 'Rien'];
+const BEERS = ['Petite bière', 'Grande bière'];
+const SOFTS = ['Coca', 'Fanta', 'Sprite', 'Eau plate', 'Eau pétillante', 'Red Bull'];
+const SPIRITS = ['Whisky', 'Vodka', 'Rhum'];
+const DRINK_CATS = ['Bières', 'Softs', 'Alcools'];
+function drinkCat(d) {
+  if (!d) return 'Bières';
+  if (BEERS.includes(d)) return 'Bières';
+  if (SOFTS.includes(d)) return 'Softs';
+  return 'Alcools';
+}
 const RANK = [
   { lab: 'Prochain', css: 'var(--green)', hex: '#3DDC84' },
   { lab: 'Ensuite', css: 'var(--yellow)', hex: '#FFD23F' },
@@ -506,7 +515,9 @@ document.addEventListener('click', (e) => {
       if (S.meta.sos) S.meta.sos.ended = true;
       setStatus(null); closeSheet(); renderSosBanner(); toast('SOS terminé, tout le monde est prévenu'); break;
     case 'showsos': { const a = sosActive(); closeSheet(); if (a) { const p = sosPos(a); if (p.lat != null) S.map.setView([p.lat, p.lng], 17); } break; }
-    case 'drink': pickDrink(v); break;
+    case 'drink': S.spirit = null; pickDrink(v); break;
+    case 'dcat': S.drinkCat = v; S.spirit = null; renderSheet(); break;
+    case 'spirit': S.spirit = v; renderSheet(); break;
     case 'opentournee': openTournee(); break;
     case 'tournee': openSheet({ type: 'tournee' }); break;
     case 'meet': {
@@ -676,6 +687,23 @@ function openTournee() {
   openSheet({ type: 'tournee' });
 }
 
+function drinkPicker(mine) {
+  const cat = S.drinkCat || drinkCat(mine);
+  const chip = (label, value, act = 'drink') => `<button class="chip ${mine === value ? 'on' : ''}" data-act="${act}" data-v="${esc(value)}">${esc(label)}</button>`;
+  let choices = '';
+  if (cat === 'Bières') choices = `<div class="chips three">${BEERS.map((b) => chip(b, b)).join('')}</div>`;
+  else if (cat === 'Softs') choices = `<div class="chips three">${SOFTS.map((b) => chip(b, b)).join('')}</div>`;
+  else if (!S.spirit) choices = `<div class="chips three">${SPIRITS.map((a) => `<button class="chip ${mine && mine.startsWith(a) ? 'on' : ''}" data-act="spirit" data-v="${a}">${a}</button>`).join('')}</div>`;
+  else choices = `<p class="note" style="margin:0">${esc(S.spirit)} : sec ou avec quel soft ?</p>
+    <div class="chips three">${chip('Sec', S.spirit + ' sec')}${SOFTS.map((m) => chip('+ ' + m, S.spirit + ' + ' + m)).join('')}</div>
+    <button class="btn small ghost" data-act="dcat" data-v="Alcools">Changer d'alcool</button>`;
+  return `<div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <p class="note" style="margin:0;font-weight:600;color:var(--text)">Ma boisson : ${mine ? esc(mine) : 'aucune'}</p>
+      ${mine ? '<button class="chip" style="height:36px;padding:0 12px" data-act="drink" data-v="Rien">Retirer</button>' : ''}</div>
+    <div class="chips three">${DRINK_CATS.map((c) => `<button class="chip tab ${c === cat ? 'on' : ''}" data-act="dcat" data-v="${c}">${c}</button>`).join('')}</div>
+    ${choices}</div>`;
+}
+
 function pickDrink(d) {
   const boisson = d === 'Rien' ? null : d;
   S.store.set('meta', 'tournee', { items: { [S.uid]: { pseudo: S.me.pseudo, color: S.me.color, boisson } } });
@@ -698,7 +726,7 @@ async function copyInvite() {
 }
 
 // ---------- Feuilles ----------
-function openSheet(s) { S.sheet = s; renderSheet(); }
+function openSheet(s) { if (s.type === 'tournee' && (!S.sheet || S.sheet.type !== 'tournee')) { S.drinkCat = null; S.spirit = null; } S.sheet = s; renderSheet(); }
 function closeSheet() { S.sheet = null; renderSheet(); renderNewPin(); }
 
 function renderSheet() {
@@ -783,7 +811,10 @@ function renderSheet() {
       const mine = ((t.items || {})[S.uid] || {}).boisson || null;
       const isMine = t.by === S.uid;
       const meet = meetInfo(t);
-      const list = `<div class="list">${items.map(([uid, it]) => `<div class="li"><span class="d" style="background:${esc(it.color)}"></span><span class="n">${esc(uid === S.uid ? 'Moi' : it.pseudo)}</span><span>${esc(it.boisson)}</span></div>`).join('') || '<p class="note">Personne n\'a encore commandé.</p>'}</div>`;
+      const counts = {};
+      items.forEach(([, it]) => { counts[it.boisson] = (counts[it.boisson] || 0) + 1; });
+      const recap = Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([d, n]) => `${n} ${d}`).join(' · ');
+      const list = `${recap ? `<p class="note" style="margin:0;color:var(--text)"><b>À commander :</b> ${esc(recap)}</p>` : ''}<div class="list">${items.map(([uid, it]) => `<div class="li"><span class="d" style="background:${esc(it.color)}"></span><span class="n">${esc(uid === S.uid ? 'Moi' : it.pseudo)}</span><span>${esc(it.boisson)}</span></div>`).join('') || '<p class="note">Personne n\'a encore commandé.</p>'}</div>`;
       const rdvs = activeRdvs();
       const chooser = isMine && v.phase === 'open'
         ? `<div class="chips three">${rdvs.map((r, i) => `<button class="chip ${t.meet && t.meet.kind === 'rdv' && t.meet.id === r.id ? 'on' : ''}" style="border-color:${RANK[i].hex}" data-act="meet" data-v="${r.id}">RDV ${hhmm(r.at)}</button>`).join('')}<button class="chip ${meet.kind === 'pos' ? 'on' : ''}" data-act="meet" data-v="pos">Là où je suis</button></div>`
@@ -794,8 +825,7 @@ function renderSheet() {
         const left = Math.max(0, Math.ceil((t.openedAt + RULES.tourneeTtlMin * MIN - now()) / MIN));
         body = `<div><h2>Tournée de ${esc(isMine ? 'moi' : t.byName)}</h2><p class="note">Commande en cours · se ferme seule dans ${left} min</p></div>
           ${list}${meetBlock}
-          <div><p class="note" style="margin:0 0 8px;font-weight:600;color:var(--text)">Ma boisson</p>
-          <div class="chips three">${DRINKS.map((d) => `<button class="chip ${(mine === d) || (d === 'Rien' && !mine) ? 'on' : ''}" data-act="drink" data-v="${d}">${d}</button>`).join('')}</div></div>
+          ${drinkPicker(mine)}
           ${isMine ? '<button class="btn green" data-act="ordered">Commandé, j\'arrive avec la commande</button><button class="btn small ghost" data-act="canceltournee">Annuler la tournée</button>' : ''}
           <button class="btn small ghost" data-act="close">Fermer</button>`;
       } else {

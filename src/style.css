@@ -116,3 +116,7 @@ button { cursor: pointer; color: inherit; }
 
 .tban.sos { border-color: var(--red); background: #2a1519; }
 .tban.sos .go { color: var(--red); }
+
+.sheet > * { flex-shrink: 0; }
+.chip.tab { height: 40px; background: transparent; border: none; border-bottom: 2px solid var(--line); border-radius: 0; color: var(--muted); }
+.chip.tab.on { background: transparent; color: var(--text); border-bottom: 3px solid var(--green); }
