@@ -32,3 +32,7 @@ export const RULES = {
   onlineWindowMs: 5 * 60 * 1000, // sans signal depuis 5 min, l'ami passe hors ligne
   sessionIdleMs: 24 * 60 * 60 * 1000 // une session sans aucune activité depuis 24 h est terminée
 };
+
+// Créer une session demande un code (à demander à Rico). Seule son empreinte SHA-256 est ici,
+// le code lui-même n'est pas dans le code source.
+export const CREATE_CODE_SHA256 = 'f55e4c4d0809d0de04b1025ca4b586490d46a0a109bc01d995db07a2b18e5fa3';

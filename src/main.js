@@ -2,7 +2,7 @@ import 'leaflet/dist/leaflet.css';
 import './style.css';
 import L from 'leaflet';
 import { openStore } from './store.js';
-import { VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES } from './config.js';
+import { VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES, CREATE_CODE_SHA256 } from './config.js';
 import { tr, trStatus, trDrink, LANG, LANGS, setLang, guide } from './i18n.js';
 
 // ---------- Constantes ----------
@@ -141,6 +141,7 @@ function renderCreate() {
     <div class="field"><label for="f-name">${tr('session_name')}</label><input id="f-name" maxlength="30" value="${esc(S.form.name)}"></div>
     <div class="field"><label for="f-pseudo">${tr('your_nick')}</label><input id="f-pseudo" maxlength="20" placeholder="${tr('ex', { n: 'Eric' })}" value="${esc(S.form.pseudo)}"></div>
     <div class="field"><span class="lab">${tr('your_color')}</span><div class="swatches" id="sw">${swatchesHtml([])}</div></div>
+    ${lsGet('ff:canCreate') ? '' : `<div class="field"><label for="f-code">${tr('create_code')}</label><input id="f-code" autocapitalize="off" autocorrect="off" autocomplete="off" value="${esc(S.form.code || '')}"><p class="note" style="margin:0">${tr('ask_rico')}</p></div>`}
     <button class="btn" data-act="create" style="margin-top:auto">${tr('create_btn')}</button>
     <p class="err hidden" id="f-err"></p>
   </div><div id="sheet-root"></div>`;
@@ -217,9 +218,21 @@ function formError(msg) {
 }
 
 function readForm() {
+  const c = $('#f-code'); if (c) S.form.code = c.value.trim();
   const p = $('#f-pseudo'); const n = $('#f-name');
   if (p) S.form.pseudo = p.value.trim();
   if (n) S.form.name = n.value.trim();
+}
+
+async function sha256(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function codeOk(code) {
+  const h = await sha256(code.trim().toLowerCase());
+  if (h === CREATE_CODE_SHA256) return true;
+  // Tests automatiques uniquement (serveur de test local) : code "test".
+  return import.meta.env.DEV && params.has('mock') && code === 'test';
 }
 
 async function doCreate() {
@@ -227,6 +240,10 @@ async function doCreate() {
   if (!S.form.name) return formError(tr('err_name'));
   if (!S.form.pseudo) return formError(tr('err_nick'));
   if (!S.form.color) return formError(tr('err_color'));
+  if (!lsGet('ff:canCreate')) {
+    if (!(await codeOk(S.form.code || ''))) return formError(tr('err_code'));
+    lsSet('ff:canCreate', 1);
+  }
   S.sid = rid(12);
   history.replaceState(null, '', sessionUrl(S.sid));
   try { S.store = await openStore(S.sid); } catch (e) { return formError(e.message); }

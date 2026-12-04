@@ -23,7 +23,8 @@ with sync_playwright() as p:
 
     eric.goto(f'{BASE}?{MOCK}')
     eric.click('[data-act=homecreate]')
-    eric.fill('#f-pseudo', 'Eric'); eric.click('[data-act=color][data-v="#4EA8FF"]'); eric.click('[data-act=create]')
+    eric.fill('#f-pseudo', 'Eric')
+    eric.fill('#f-code', 'test'); eric.click('[data-act=color][data-v="#4EA8FF"]'); eric.click('[data-act=create]')
     sid = re.search(r's=([a-z0-9]+)', eric.url).group(1)
     eric.click('.sheet [data-act=close]')
 
