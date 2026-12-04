@@ -249,6 +249,33 @@ with sync_playwright() as p:
     step('RDV dépassé annulé, les suivants remontent (le 4e entre dans les dalles)')
 
     eric.screenshot(path=f'{OUT}/7-ecran-principal.png')
+
+    # 12. Gérer la session : seul le créateur (Eric) peut retirer un ami ou clôturer
+    tom.evaluate("document.querySelectorAll('.toast').forEach(t => t.remove())")
+    tom.click('#top-meta')
+    expect(tom.locator('[data-act=closesession]')).to_have_count(0)
+    expect(tom.locator('[data-act=rmmember]')).to_have_count(0)
+    tom.click('.sheet [data-act=close]')
+    eric.evaluate("document.querySelectorAll('.toast').forEach(t => t.remove())")
+    eric.click('#top-meta')
+    eric.locator('.li-wrap', has_text='Guillaume').locator('[data-act=rmmember]').click()
+    expect(eric.locator('.sheet h2')).to_have_text('Retirer Guillaume de la session ?')
+    eric.click('[data-act=rmok]')
+    expect(eric.locator('.sheet .li-wrap', has_text='Guillaume')).to_have_count(0)
+    expect(gui.locator('[data-act=join]')).to_be_visible(timeout=15000)  # Guillaume revient à l'écran pour rejoindre
+    expect(tom.locator('.ff-friend .lbl', has_text='Guillaume')).to_have_count(0)
+    eric.screenshot(path=f'{OUT}/12-gerer-session.png')
+    eric.click('[data-act=closesession]')
+    eric.click('[data-act=closeok]')
+    expect(eric.locator('h1')).to_have_text('Session clôturée')
+    expect(tom.locator('h1')).to_have_text('Session clôturée')
+    expect(tom.locator('.sub').nth(1)).to_contain_text('Clôturée par Eric')
+    expect(tom.locator('[data-act=reopen]')).to_have_count(0)
+    tom.screenshot(path=f'{OUT}/13-session-cloturee.png')
+    eric.click('[data-act=reopen]')
+    expect(eric.locator('[data-act=ping]')).to_be_visible()
+    expect(tom.locator('[data-act=ping]')).to_be_visible(timeout=15000)
+    step('gestion : retirer un ami et clôturer la session (créateur seulement), puis rouvrir')
     assert not errors, errors
     step('aucune erreur JavaScript')
     browser.close()

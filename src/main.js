@@ -228,7 +228,7 @@ function doJoin() {
 function saveMe() {
   S.me = { pseudo: S.form.pseudo, color: S.form.color };
   lsSet('ff:' + S.sid, S.me);
-  S.store.set('members', S.uid, { pseudo: S.me.pseudo, color: S.me.color, joinedAt: now() });
+  S.store.set('members', S.uid, { pseudo: S.me.pseudo, color: S.me.color, joinedAt: now(), removed: false });
 }
 
 // ---------- Données temps réel ----------
@@ -255,14 +255,22 @@ function checkExpired() {
   return false;
 }
 
-function renderEnded(last) {
+// Celui qui a créé la session la gère (retirer un ami, clôturer). Session sans créateur connu : tout le monde.
+const isAdmin = () => !(S.meta.info && S.meta.info.by) || S.meta.info.by === S.uid;
+const isClosed = () => { const i = S.meta.info; return i && i.closedAt && !(i.reopenedAt > i.closedAt) ? i : null; };
+
+function renderEnded(last, closed) {
   S.ended = true;
+  S.endedByClose = !!closed;
+  S.sheet = null;
   const name = (S.meta.info && S.meta.info.name) || '';
+  const when = new Date(last).toLocaleString(LANG, { weekday: 'long', hour: '2-digit', minute: '2-digit' });
+  const canReopen = !closed || isAdmin() || closed.closedByUid === S.uid;
   root.innerHTML = `<div class="join">${flagsHtml()}
-    <div style="margin-top:24px"><p class="sub">${esc(name)}</p><h1 style="margin-top:4px">${tr('ended_title')}</h1>
-    <p class="sub">${tr('ended_note', { d: new Date(last).toLocaleString(LANG, { weekday: 'long', hour: '2-digit', minute: '2-digit' }) })}</p></div>
+    <div style="margin-top:24px"><p class="sub">${esc(name)}</p><h1 style="margin-top:4px">${closed ? tr('closed_title') : tr('ended_title')}</h1>
+    <p class="sub">${closed ? tr('closed_note', { n: esc(closed.closedBy || '?'), d: when }) : tr('ended_note', { d: when })}</p></div>
     <button class="btn" style="margin-top:auto" data-act="newsession">${tr('new_session')}</button>
-    <button class="btn ghost" data-act="reopen">${tr('reopen')}</button>
+    ${canReopen ? `<button class="btn ghost" data-act="reopen">${tr('reopen')}</button>` : ''}
   </div><div id="sheet-root"></div>`;
 }
 
@@ -276,9 +284,22 @@ function rememberSession() {
 
 function onData(coll, docs, fromCache) {
   const prev = S[coll];
+  if (coll === 'members') {
+    if (S.me && docs[S.uid] && docs[S.uid].removed) {
+      lsSet('ff:' + S.sid, null);
+      location.reload();
+      return;
+    }
+    docs = Object.fromEntries(Object.entries(docs).filter(([, m]) => m && !m.removed));
+  }
   S[coll] = docs;
   S.ready[coll] = true;
   if (!fromCache) S.server[coll] = true;
+  if (coll === 'meta') {
+    const closed = isClosed();
+    if (closed && !S.ended) { renderEnded(closed.closedAt, closed); return; }
+    if (!closed && S.ended && S.endedByClose) { location.reload(); return; }
+  }
   if (S.ended) return;
   if (checkExpired()) return;
   if (!S.started) {
@@ -491,7 +512,7 @@ function icon(html) {
 }
 
 function renderMarkers() {
-  if (!S.map) return;
+  if (!S.map || S.ended) return;
   const seen = new Set();
   for (const [id, m] of Object.entries(S.members)) {
     const isMe = id === S.uid;
@@ -643,6 +664,7 @@ document.addEventListener('click', (e) => {
       const m = S.members[v]; if (!m) break;
       lsSet('ff:uid:' + S.sid, v); S.uid = v;
       S.me = { pseudo: m.pseudo, color: m.color }; lsSet('ff:' + S.sid, S.me);
+      S.store.set('members', v, { removed: false });
       startApp(); break;
     }
     case 'openlink': {
@@ -653,10 +675,22 @@ document.addEventListener('click', (e) => {
     }
     case 'gosession': location.href = location.origin + location.pathname + '?s=' + v; break;
     case 'reopen':
-      S.store.set('meta', 'info', { reopenedAt: now() });
-      S.ended = false; S.expiryChecked = true;
-      if (S.me) startApp(); else renderJoin();
+      S.store.set('meta', 'info', { reopenedAt: now(), closedAt: null });
+      S.meta.info = { ...(S.meta.info || {}), reopenedAt: now(), closedAt: null };
+      S.ended = false; S.endedByClose = false; S.expiryChecked = true;
+      if (S.started) location.reload(); else if (S.me) startApp(); else renderJoin();
       break;
+    case 'closesession': openSheet({ type: 'closeconfirm' }); break;
+    case 'closeok':
+      S.store.set('meta', 'info', { closedAt: now(), closedBy: S.me.pseudo, closedByUid: S.uid });
+      S.meta.info = { ...(S.meta.info || {}), closedAt: now(), closedBy: S.me.pseudo, closedByUid: S.uid };
+      renderEnded(now(), S.meta.info); break;
+    case 'rmmember': openSheet({ type: 'rmconfirm', id: v }); break;
+    case 'rmok':
+      S.store.set('members', S.sheet.id, { removed: true, online: false });
+      delete S.members[S.sheet.id];
+      if (S.mk[S.sheet.id]) { S.mk[S.sheet.id].remove(); delete S.mk[S.sheet.id]; }
+      openSheet({ type: 'members' }); renderTop(); break;
     case 'guide': readForm(); openSheet({ type: 'guide' }); break;
     case 'lang': setLang(v); location.reload(); break;
     case 'focus': closeSheet(); focusMember(v); break;
@@ -986,14 +1020,23 @@ function renderSheet() {
         const batTxt = bat != null ? `<span class="${bat <= LOW_BAT && !(isMe ? batFields() : m).chg ? 'lowbat' : ''}">${tr('bat_label', { p: bat })}${(isMe ? batFields() : m).chg ? ' · ' + tr('charging') : ''}</span>` : '';
         const pres = on ? tr('online_now') : (seenAt(m) ? tr('offline_seen', { a: now() - seenAt(m) < MIN ? tr('lt1') : ago(seenAt(m)) }) : tr('offline_short'));
         const can = !isMe && m.lat != null;
-        return `<button class="li" ${can ? `data-act="focus" data-v="${uid}"` : 'disabled'} style="border:none;color:inherit;text-align:left;width:100%"><span class="d" style="background:${esc(m.color)}"></span>
+        const rm = !isMe && isAdmin() ? `<button class="rmbtn" data-act="rmmember" data-v="${uid}" aria-label="${tr('remove_member')} ${esc(m.pseudo)}">✕</button>` : '';
+        return `<div class="li-wrap"><button class="li" ${can ? `data-act="focus" data-v="${uid}"` : 'disabled'} style="border:none;color:inherit;text-align:left;width:100%"><span class="d" style="background:${esc(m.color)}"></span>
           <span class="n" style="display:flex;flex-direction:column;gap:2px">${esc(isMe ? tr('me') : m.pseudo)}${status ? ' · ' + esc(trStatus(status)) : ''}<span class="note" style="font-weight:400">${esc(pos)}${batTxt ? ' · ' + batTxt : ''}</span></span>
-          <span class="v pres ${on ? 'on' : ''}">${esc(pres)}</span></button>`;
+          <span class="v pres ${on ? 'on' : ''}">${esc(pres)}</span></button>${rm}</div>`;
       }).join('');
     body = `<h2>${tr('members_title')}</h2><div class="list">${rows}</div>
       <p class="note">${tr('never_pos_note')}</p>
       <button class="btn small ghost" data-act="newsession">${tr('change_session')}</button>
+      ${isAdmin() ? `<button class="btn small ghost" style="color:var(--red);border-color:var(--red)" data-act="closesession">${tr('close_session')}</button>` : ''}
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
+  } else if (s.type === 'closeconfirm') {
+    body = `<h2>${tr('close_q')}</h2><p class="note">${tr('close_note')}</p>
+      <button class="btn red" data-act="closeok">${tr('close_session')}</button><button class="btn small ghost" data-act="members">${tr('cancel')}</button>`;
+  } else if (s.type === 'rmconfirm') {
+    const m = S.members[s.id] || {};
+    body = `<h2>${tr('rm_q', { n: esc(m.pseudo || '?') })}</h2><p class="note">${tr('rm_note')}</p>
+      <button class="btn red" data-act="rmok">${tr('remove_member')}</button><button class="btn small ghost" data-act="members">${tr('cancel')}</button>`;
   } else if (s.type === 'places') {
     mask = false;
     const blocks = PLACES.map(([kind, label, letter]) => {
