@@ -2,7 +2,7 @@ import 'leaflet/dist/leaflet.css';
 import './style.css';
 import L from 'leaflet';
 import { openStore } from './store.js';
-import { VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES, CREATE_CODE_SHA256 } from './config.js';
+import { VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES } from './config.js';
 import { tr, trStatus, trDrink, LANG, LANGS, setLang, guide } from './i18n.js';
 
 // ---------- Constantes ----------
@@ -224,13 +224,25 @@ function readForm() {
   if (n) S.form.name = n.value.trim();
 }
 
-async function sha256(text) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+// Le code de création est la date du jour (ex. 05/12/2026, 05122026, 5-12-26, 2026-12-05).
+// On accepte la date du téléphone et celle de la veille ou du lendemain (décalage Belgique / Thaïlande).
+function todayCodes() {
+  const out = new Set();
+  for (const shift of [-1, 0, 1]) {
+    const d = new Date(now() + shift * 24 * 60 * MIN);
+    const dd = d.getDate(), mm = d.getMonth() + 1, yyyy = d.getFullYear(), yy = String(yyyy).slice(2);
+    for (const D of [String(dd), pad(dd)]) {
+      for (const M of [String(mm), pad(mm)]) {
+        out.add(D + M + yyyy); out.add(D + M + yy);
+      }
+    }
+    out.add(yyyy + pad(mm) + pad(dd));
+  }
+  return out;
 }
 async function codeOk(code) {
-  const h = await sha256(code.trim().toLowerCase());
-  if (h === CREATE_CODE_SHA256) return true;
+  const digits = code.replace(/\D/g, '');
+  if (digits && todayCodes().has(digits)) return true;
   // Tests automatiques uniquement (serveur de test local) : code "test".
   return import.meta.env.DEV && params.has('mock') && code === 'test';
 }
