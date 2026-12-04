@@ -28,6 +28,9 @@ with sync_playwright() as p:
 
     # 1. Eric crée la session
     eric.goto(f'{BASE}?{MOCK}')
+    expect(eric.locator('.homecard')).to_have_count(2)  # accueil : rejoindre ou créer
+    eric.screenshot(path=f'{OUT}/0-accueil.png')
+    eric.click('[data-act=homecreate]')
     eric.fill('#f-pseudo', 'Eric')
     eric.click('[data-act=create]')
     expect(eric.locator('#f-err')).to_have_text('Choisis une couleur.')
@@ -38,6 +41,7 @@ with sync_playwright() as p:
     assert len(sid) == 12
     link = eric.locator('.linkbox').inner_text()
     assert f'?s={sid}' in link and 'mock' not in link
+    expect(eric.locator('.sheet')).to_contain_text(f'Code de la session : {sid}')
     eric.screenshot(path=f'{OUT}/1-invite.png')
     eric.click('.sheet [data-act=close]')
     step('création de session + lien d\'invitation propre')

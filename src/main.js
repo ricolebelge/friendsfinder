@@ -132,16 +132,39 @@ function swatchesHtml(taken) {
   }).join('');
 }
 
+// Accueil : choisir entre créer une session et rejoindre une session.
 function renderCreate() {
+  if (S.homeMode === 'join') return renderHomeJoin();
+  if (S.homeMode !== 'create') return renderHome();
   root.innerHTML = `<div class="join">${flagsHtml()}
-    <div><h1>Friendsfinder</h1><p class="sub">${tr('create_sub')}</p></div>
+    <div><button class="linkbtn" style="font-size:14px" data-act="home">← ${tr('back')}</button><h1 style="margin-top:12px">${tr('home_create')}</h1><p class="sub">${tr('create_sub')}</p></div>
     <div class="field"><label for="f-name">${tr('session_name')}</label><input id="f-name" maxlength="30" value="${esc(S.form.name)}"></div>
     <div class="field"><label for="f-pseudo">${tr('your_nick')}</label><input id="f-pseudo" maxlength="20" placeholder="${tr('ex', { n: 'Eric' })}" value="${esc(S.form.pseudo)}"></div>
     <div class="field"><span class="lab">${tr('your_color')}</span><div class="swatches" id="sw">${swatchesHtml([])}</div></div>
     <button class="btn" data-act="create" style="margin-top:auto">${tr('create_btn')}</button>
-    ${pasteHtml()}
-    ${recentHtml()}
     <p class="err hidden" id="f-err"></p>
+  </div><div id="sheet-root"></div>`;
+  if (S.sheet) renderSheet();
+}
+
+function renderHome() {
+  root.innerHTML = `<div class="join">${flagsHtml()}
+    <div style="margin-top:24px"><h1>Friendsfinder</h1><p class="sub">${tr('home_sub')}</p></div>
+    <div style="display:flex;flex-direction:column;gap:12px;margin-top:auto">
+      <button class="homecard" data-act="homejoin"><b>${tr('home_join')}</b><span>${tr('home_join_sub')}</span></button>
+      <button class="homecard" data-act="homecreate"><b>${tr('home_create')}</b><span>${tr('home_create_sub')}</span></button>
+    </div>
+    ${recentHtml()}
+  </div><div id="sheet-root"></div>`;
+  if (S.sheet) renderSheet();
+}
+
+function renderHomeJoin() {
+  root.innerHTML = `<div class="join">${flagsHtml()}
+    <div><button class="linkbtn" style="font-size:14px" data-act="home">← ${tr('back')}</button><h1 style="margin-top:12px">${tr('home_join')}</h1><p class="sub">${tr('join_note')}</p></div>
+    ${pasteHtml()}
+    <p class="err hidden" id="f-err"></p>
+    ${recentHtml()}
   </div><div id="sheet-root"></div>`;
   if (S.sheet) renderSheet();
 }
@@ -174,8 +197,8 @@ function claimHtml() {
 
 // Coller un lien d'invitation (utile dans l'appli installée sur iPhone, sans barre d'adresse).
 function pasteHtml() {
-  return `<div class="field"><label for="f-link">${tr('paste_title')}</label>
-    <div class="row" style="display:flex;gap:8px"><input id="f-link" style="flex:1;min-width:0" placeholder="https://...?s=..."><button class="btn small" data-act="openlink">${tr('join_btn')}</button></div></div>`;
+  return `<div class="field"><label for="f-link">${tr('link_label')}</label>
+    <div class="row" style="display:flex;gap:8px"><input id="f-link" style="flex:1;min-width:0" placeholder="${tr('link_ph')}" autocapitalize="off" autocorrect="off"><button class="btn small" data-act="openlink">${tr('join_btn')}</button></div></div>`;
 }
 
 function recentHtml() {
@@ -655,6 +678,9 @@ document.addEventListener('click', (e) => {
   switch (act) {
     case 'color': readForm(); S.form.color = v; S.sid && !S.started ? renderJoin() : renderCreate(); break;
     case 'create': doCreate(); break;
+    case 'home': readForm(); S.homeMode = null; renderCreate(); break;
+    case 'homecreate': S.homeMode = 'create'; renderCreate(); break;
+    case 'homejoin': S.homeMode = 'join'; renderCreate(); setTimeout(() => $('#f-link') && $('#f-link').focus(), 0); break;
     case 'join': doJoin(); break;
     case 'invite': openSheet({ type: 'invite' }); break;
     case 'members': openSheet({ type: 'members' }); break;
@@ -997,6 +1023,7 @@ function renderSheet() {
     body = `<h2>${s.first ? tr('invite_title_first') : tr('invite_title')}</h2>
       <p class="note">${tr('invite_note')}</p>
       <div class="linkbox">${esc(inviteUrl())}</div>
+      <p class="note" style="margin:0">${tr('code_label')} <b style="color:var(--text);letter-spacing:0.05em">${esc(S.sid)}</b></p>
       <div class="row"><button class="btn" data-act="share">${tr('share')}</button><button class="btn ghost" data-act="copy">${tr('copy')}</button></div>
       <p class="note">${tr('home_tip')}</p>
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;

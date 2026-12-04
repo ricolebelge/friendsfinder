@@ -22,6 +22,7 @@ with sync_playwright() as p:
         pg.on('pageerror', lambda e: errors.append(str(e)))
 
     eric.goto(f'{BASE}?{MOCK}')
+    eric.click('[data-act=homecreate]')
     eric.fill('#f-pseudo', 'Eric'); eric.click('[data-act=color][data-v="#4EA8FF"]'); eric.click('[data-act=create]')
     sid = re.search(r's=([a-z0-9]+)', eric.url).group(1)
     eric.click('.sheet [data-act=close]')
@@ -98,12 +99,14 @@ with sync_playwright() as p:
 
     # Changer de session : écran de création avec les sessions récentes
     fluffy.click('#top-meta'); fluffy.click('[data-act=newsession]')
-    expect(fluffy.locator('[data-act=create]')).to_be_visible()
+    expect(fluffy.locator('[data-act=homejoin]')).to_contain_text('Join a session')
     expect(fluffy.locator('[data-act=gosession]')).to_contain_text('TML Thaïlande')
     print('OK - changer de session + sessions récentes')
 
     # Coller un lien d'invitation depuis l'écran de création
-    fluffy.fill('#f-link', f'https://ricolebelge.github.io/friendsfinder/?s={sid}')
+    fluffy.click('[data-act=homejoin]')
+    fluffy.screenshot(path=f'{OUT}/i18n-en-rejoindre.png')
+    fluffy.fill('#f-link', sid)  # le code seul suffit
     fluffy.click('[data-act=openlink]')
     expect(fluffy.locator('[data-act=ping]')).to_be_visible()
     print('OK - coller un lien d\'invitation')

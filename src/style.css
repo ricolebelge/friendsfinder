@@ -164,3 +164,8 @@ button { cursor: pointer; color: inherit; }
 .li-wrap { display: flex; gap: 6px; align-items: stretch; }
 .li-wrap .li { flex: 1; min-width: 0; }
 .rmbtn { flex: 0 0 44px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 16px; }
+
+.homecard { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 18px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
+.homecard b { font-size: 18px; }
+.homecard span { font-size: 13px; color: var(--muted); }
+.homecard:first-child { border: 2px solid var(--green); }

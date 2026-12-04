@@ -10,6 +10,7 @@ with sync_playwright() as p:
         pg = c.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto('http://localhost:5173/?mock=ws://localhost:8787')
+        pg.click('[data-act=homecreate]')
         pg.fill('#f-pseudo', 'Del'); pg.click('[data-act=color][data-v="#FF6FB5"]'); pg.click('[data-act=create]')
         pg.click('.sheet [data-act=close]')
         # un SOS/une tournée ouverts prennent aussi de la place : on ouvre une tournée pour le pire cas
