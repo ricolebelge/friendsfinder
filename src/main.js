@@ -17,7 +17,7 @@ const COLORS = [
 const HELP = 'SOS';
 const BAR = 'Au bar';
 const STATUSES = ['Je suis plein', "J'ai faim", 'Fatigué', BAR, 'Toilettes', 'Batterie faible', 'Je rentre', HELP];
-const EMOJI = { 'Je suis plein': '🤮', "J'ai faim": '🍔', 'Fatigué': '😴', 'Au bar': '🍺', 'Toilettes': '🚻', 'Batterie faible': '🔋', 'Je rentre': '🏠', SOS: '🆘', hot: '🔥', taxi: '🚕' };
+const EMOJI = { 'Je suis plein': '🤮', "J'ai faim": '🍔', 'Fatigué': '😴', 'Au bar': '🍺', 'Toilettes': '🚻', 'Batterie faible': '🪫', 'Je rentre': '🏠', SOS: '🆘', hot: '🔥', taxi: '🚕' };
 const emo = (st) => EMOJI[st] || '';
 const PLACES = [['taxi', tr('place_taxi'), 'T'], ['parking', tr('place_parking'), 'P']];
 const HOT_TTL_MIN = 30;
