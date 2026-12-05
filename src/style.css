@@ -57,8 +57,8 @@ button { cursor: pointer; color: inherit; }
 .netstate.off { color: var(--yellow); }
 
 .actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.statuses { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.st { min-height: 44px; line-height: 1.15; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 11px; font-weight: 600; padding: 4px; }
+.statuses { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.st { min-height: 44px; line-height: 1; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); font-size: 22px; padding: 0; }
 .st.on { background: var(--text); color: var(--bg); border-color: var(--text); }
 .st.urgent { background: var(--red); border-color: var(--red); color: var(--bg); }
 
@@ -169,3 +169,8 @@ button { cursor: pointer; color: inherit; }
 .homecard b { font-size: 18px; }
 .homecard span { font-size: 13px; color: var(--muted); }
 .homecard:first-child { border: 2px solid var(--green); }
+
+/* très petits écrans : 2 lignes de 5 pour garder des boutons assez larges */
+@media (max-width: 359px) { .statuses { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.st.on { box-shadow: 0 0 0 2px var(--text) inset; }
+.ff-hot b { font-size: 15px !important; }

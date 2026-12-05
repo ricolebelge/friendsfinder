@@ -51,9 +51,9 @@ with sync_playwright() as p:
 
     # Un statut envoyé en espagnol arrive dans la langue de chacun
     patri.click('[data-act=status][data-v="J\'ai faim"]')
-    expect(patri.locator('.st.on')).to_have_text('Tengo hambre')
-    expect(eric.locator('.toast', has_text="Patri : J'ai faim")).to_be_visible()
-    expect(fluffy.locator('.toast', has_text="Patri : I'm hungry")).to_be_visible()
+    expect(patri.locator('.st.on')).to_have_attribute('aria-label', 'Tengo hambre')
+    expect(eric.locator('.toast', has_text="Patri : 🍔 J'ai faim")).to_be_visible()
+    expect(fluffy.locator('.toast', has_text="Patri : 🍔 I'm hungry")).to_be_visible()
     print('OK - statut traduit chez chacun')
 
     # RDV + tournée
@@ -118,7 +118,7 @@ with sync_playwright() as p:
     patri2.on('pageerror', lambda e: errors.append(str(e)))
     patri2.goto(f'{BASE}?s={sid}&{MOCK}')
     patri2.locator('[data-act=claim]', has_text='Patri').click()
-    expect(patri2.locator('.st.on')).to_have_text('Tengo hambre')
+    expect(patri2.locator('.st.on')).to_have_attribute('aria-label', 'Tengo hambre')
     expect(eric.locator('#top-meta')).to_contain_text('3 friends')
     print('OK - reprendre sa place depuis un autre téléphone (pas de doublon)')
 

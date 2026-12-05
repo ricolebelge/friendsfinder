@@ -138,8 +138,8 @@ with sync_playwright() as p:
 
     # 7. Statut rapide
     tom.click('[data-act=status][data-v="J\'ai faim"]')
-    expect(eric.locator('.toast', has_text="Tom : J'ai faim")).to_be_visible()
-    expect(eric.locator('.ff-friend .lbl', has_text="J'ai faim")).to_be_visible()
+    expect(eric.locator('.toast', has_text="Tom : 🍔 J'ai faim")).to_be_visible()
+    expect(eric.locator('.ff-friend .lbl', has_text='Tom')).to_contain_text('🍔')
     step('statut rapide transmis')
 
     # 8. Où êtes-vous ?
@@ -163,7 +163,7 @@ with sync_playwright() as p:
     eric.screenshot(path=f'{OUT}/8b-taxi-parking.png')
     eric.click('.sheet [data-act=close]')
     tom.click('[data-act=hot]')
-    expect(eric.locator('.toast', has_text='Tom : le set est top ici !')).to_be_visible()
+    expect(eric.locator('.toast', has_text='🔥 Tom : le set est top ici !')).to_be_visible()
     expect(eric.locator('.ff-hot', has_text='Set top ici · Tom')).to_be_visible()
     eric.screenshot(path=f'{OUT}/8c-set-top.png')
     tom.click('[data-act=hot]')

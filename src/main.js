@@ -17,6 +17,8 @@ const COLORS = [
 const HELP = 'SOS';
 const BAR = 'Au bar';
 const STATUSES = ['Je suis plein', "J'ai faim", 'Fatigué', BAR, 'Toilettes', 'Batterie faible', 'Je rentre', HELP];
+const EMOJI = { 'Je suis plein': '🤮', "J'ai faim": '🍔', 'Fatigué': '😴', 'Au bar': '🍺', 'Toilettes': '🚻', 'Batterie faible': '🪫', 'Je rentre': '🏠', SOS: '🆘', hot: '🔥', taxi: '🚕' };
+const emo = (st) => EMOJI[st] || '';
 const PLACES = [['taxi', tr('place_taxi'), 'T'], ['parking', tr('place_parking'), 'P']];
 const HOT_TTL_MIN = 30;
 const BEERS = ['Petite bière', 'Grande bière'];
@@ -376,11 +378,11 @@ function detectMembers(prev, docs) {
     if (id === S.uid) continue;
     const p = prev[id] || {};
     if (m.hotAt && fresh(m.hotAt) && m.hotAt !== p.hotAt) {
-      toast(tr('t_hot', { n: m.pseudo }), { color: m.color, btn: tr('see'), onBtn: () => focusHot(id) });
+      toast(EMOJI.hot + ' ' + tr('t_hot', { n: m.pseudo }), { color: m.color, btn: tr('see'), onBtn: () => focusHot(id) });
     }
     if (m.status && fresh(m.statusAt) && m.statusAt !== p.statusAt) {
       if (m.status !== BAR && m.status !== HELP && m.status) {
-        toast(`${m.pseudo} : ${trStatus(m.status)}`, { color: m.color });
+        toast(`${m.pseudo} : ${emo(m.status)} ${trStatus(m.status)}`, { color: m.color });
       }
     }
   }
@@ -407,7 +409,7 @@ function detectMeta(prev, docs) {
   const sos = docs.sos, ps = prev.sos || {};
   if (sos && sos.by !== S.uid && fresh(sos.at)) {
     if (sos.at !== ps.at && !sos.ended) {
-      toast(tr('t_sos', { n: sos.byName }), { color: sos.byColor, urgent: true });
+      toast(EMOJI.SOS + ' ' + tr('t_sos', { n: sos.byName }), { color: sos.byColor, urgent: true });
       openSheet({ type: 'sos' });
     }
     if (sos.ended && !ps.ended && ps.at === sos.at) {
@@ -425,7 +427,7 @@ function detectMeta(prev, docs) {
   const t = docs.tournee, pt = prev.tournee || {};
   if (t && t.by !== S.uid) {
     if (fresh(t.openedAt) && t.openedAt !== pt.openedAt && !t.closed) {
-      toast(tr('t_bar', { n: t.byName }), { color: t.byColor, btn: tr('my_drink'), onBtn: () => openSheet({ type: 'tournee' }), sticky: true });
+      toast(EMOJI['Au bar'] + ' ' + tr('t_bar', { n: t.byName }), { color: t.byColor, btn: tr('my_drink'), onBtn: () => openSheet({ type: 'tournee' }), sticky: true });
     }
     if (t.closed && !pt.closed && pt.openedAt === t.openedAt && fresh(t.closedAt)) {
       toast(t.cancelled ? tr('t_tour_cancel', { n: t.byName }) : tr('t_tour_coming', { n: t.byName, m: meetInfo(t).text }), { color: t.byColor, btn: t.cancelled ? null : tr('see'), onBtn: () => openSheet({ type: 'tournee' }) });
@@ -523,11 +525,12 @@ function renderStatuses() {
   const el = $('#statuses'); if (!el) return;
   const mine = S.members[S.uid] || {};
   const active = mine.status && mine.statusAt > now() - RULES.statusTtlMin * MIN ? mine.status : null;
-  const st = (s) => `<button class="st ${s === HELP ? 'urgent' : ''} ${active === s ? 'on' : ''}" data-act="status" data-v="${esc(s)}">${esc(trStatus(s))}</button>`;
+  // Une émoji par bouton ; le texte reste dans l'étiquette (lecteurs d'écran, appui long) et dans les alertes.
+  const st = (s) => `<button class="st ${s === HELP ? 'urgent' : ''} ${active === s ? 'on' : ''}" data-act="status" data-v="${esc(s)}" aria-label="${esc(trStatus(s))}" title="${esc(trStatus(s))}">${emo(s)}</button>`;
   const hotOn = mine.hotAt && mine.hotAt > now() - HOT_TTL_MIN * MIN;
-  el.innerHTML = `<button class="st hot ${hotOn ? 'on' : ''}" data-act="hot">${tr('hot_btn')}</button>`
+  el.innerHTML = `<button class="st hot ${hotOn ? 'on' : ''}" data-act="hot" aria-label="${tr('hot_btn')}" title="${tr('hot_btn')}">${EMOJI.hot}</button>`
     + STATUSES.filter((s) => s !== HELP).map(st).join('')
-    + `<button class="st taxi" data-act="places">${tr('taxi_btn')}</button>`
+    + `<button class="st taxi" data-act="places" aria-label="${tr('taxi_btn')}" title="${tr('taxi_btn')}">${EMOJI.taxi}</button>`
     + st(HELP);
 }
 
@@ -575,7 +578,7 @@ function renderMarkers() {
     const on = isOnline(id, m);
     const stale = !isMe && !on;
     const lowBat = !isMe && m.bat != null && m.bat <= LOW_BAT && !m.chg ? ` · <span class="lowbat">${m.bat} %</span>` : '';
-    const label = `${isMe ? tr('me') : esc(m.pseudo) + ' · ' + (on ? '' : tr('offline_short') + ' · ') + ago(pos.posAt)}${status ? ' · ' + esc(trStatus(status)) : ''}${lowBat}`;
+    const label = `${isMe ? tr('me') : esc(m.pseudo) + ' · ' + (on ? '' : tr('offline_short') + ' · ') + ago(pos.posAt)}${status ? ' · ' + emo(status) : ''}${lowBat}`;
     const html = `<div class="ff-friend ${isMe ? 'me' : ''} ${stale ? 'stale' : ''} ${status === HELP ? 'help' : ''}"><div class="dot" style="background:${esc(m.color)}"></div><div class="lbl">${label}</div></div>`;
     if (!S.mk[id]) S.mk[id] = L.marker([pos.lat, pos.lng], { icon: icon(html), zIndexOffset: isMe ? 1000 : 0, keyboard: false }).addTo(S.map);
     else { S.mk[id].setLatLng([pos.lat, pos.lng]); if (S.mk[id]._ffHtml !== html) S.mk[id].setIcon(icon(html)); }
@@ -590,7 +593,7 @@ function renderMarkers() {
   }
   for (const [id, m] of Object.entries(S.members)) {
     if (m.hotAt && m.hotAt > now() - HOT_TTL_MIN * MIN && m.hotLat != null) {
-      extra['hot:' + id] = { lat: m.hotLat, lng: m.hotLng, html: `<div class="ff-hot"><b>TOP</b><span>${tr('hot_marker', { n: esc(id === S.uid ? tr('me_lc') : m.pseudo), a: ago(m.hotAt) })}</span></div>`, open: () => focusHot(id) };
+      extra['hot:' + id] = { lat: m.hotLat, lng: m.hotLng, html: `<div class="ff-hot"><b>${EMOJI.hot}</b><span>${tr('hot_marker', { n: esc(id === S.uid ? tr('me_lc') : m.pseudo), a: ago(m.hotAt) })}</span></div>`, open: () => focusHot(id) };
     }
   }
   S.xk = S.xk || {};
@@ -1078,7 +1081,7 @@ function renderSheet() {
         const can = !isMe && m.lat != null;
         const rm = !isMe && isAdmin() ? `<button class="rmbtn" data-act="rmmember" data-v="${uid}" aria-label="${tr('remove_member')} ${esc(m.pseudo)}">✕</button>` : '';
         return `<div class="li-wrap"><button class="li" ${can ? `data-act="focus" data-v="${uid}"` : 'disabled'} style="border:none;color:inherit;text-align:left;width:100%"><span class="d" style="background:${esc(m.color)}"></span>
-          <span class="n" style="display:flex;flex-direction:column;gap:2px">${esc(isMe ? tr('me') : m.pseudo)}${status ? ' · ' + esc(trStatus(status)) : ''}<span class="note" style="font-weight:400">${esc(pos)}${batTxt ? ' · ' + batTxt : ''}</span></span>
+          <span class="n" style="display:flex;flex-direction:column;gap:2px">${esc(isMe ? tr('me') : m.pseudo)}${status ? ' · ' + emo(status) + ' ' + esc(trStatus(status)) : ''}<span class="note" style="font-weight:400">${esc(pos)}${batTxt ? ' · ' + batTxt : ''}</span></span>
           <span class="v pres ${on ? 'on' : ''}">${esc(pres)}</span></button>${rm}</div>`;
       }).join('');
     body = `<h2>${tr('members_title')}</h2><div class="list">${rows}</div>
