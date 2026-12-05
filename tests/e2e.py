@@ -142,6 +142,22 @@ with sync_playwright() as p:
     expect(eric.locator('.ff-friend .lbl', has_text='Tom')).to_contain_text('🍔')
     step('statut rapide transmis')
 
+    # 7b. "Je rentre" : Eric répond "Je viens avec", Tom le voit
+    tom.click('[data-act=status][data-v="Je rentre"]')
+    expect(tom.locator('.sheet h2')).to_have_text('🏠 Tu rentres')
+    tom.click('.sheet [data-act=close]')
+    eric.locator('.toast', has_text='Tom : 🏠 Je rentre').get_by_text('Répondre').click()
+    expect(eric.locator('.sheet h2')).to_have_text('🏠 Tom rentre')
+    eric.click('[data-act=homereply][data-v=with]')
+    expect(tom.locator('.toast', has_text='Eric vient avec toi !')).to_be_visible()
+    expect(tom.locator('#homebanner .tban')).to_contain_text('1 vient avec · 0 reste')
+    expect(eric.locator('#homebanner .tban')).to_contain_text('Tom rentre')
+    eric.screenshot(path=f'{OUT}/7b-je-rentre.png')
+    eric.click('.sheet [data-act=close]')
+    tom.click('[data-act=status][data-v="Je rentre"]')  # finalement il reste
+    expect(eric.locator('#homebanner .tban')).to_have_count(0)
+    step('"Je rentre" : réponse "Je viens avec" vue par Tom, puis annulé')
+
     # 8. Où êtes-vous ?
     eric.click('[data-act=ping]')
     expect(tom.locator('.toast', has_text='Eric demande où vous êtes')).to_be_visible()

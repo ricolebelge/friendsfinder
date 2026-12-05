@@ -149,7 +149,7 @@ button { cursor: pointer; color: inherit; }
 .ff-friend .lbl .lowbat { color: #FF8A8E; }
 
 /* Pose d'un RDV : la carte prend toute la place libre au-dessus du panneau */
-.app.placing #tiles, .app.placing #sosbanner, .app.placing #tbanner, .app.placing .actions, .app.placing .statuses { display: none; }
+.app.placing #tiles, .app.placing #sosbanner, .app.placing #tbanner, .app.placing #homebanner, .app.placing .actions, .app.placing .statuses { display: none; }
 .app.placing { padding-bottom: var(--sheet-h, 50dvh); }
 .sheet.nomask { max-height: 50dvh; gap: 10px; padding-top: 14px; }
 .sheet.nomask h2 { font-size: 18px; }
@@ -174,3 +174,6 @@ button { cursor: pointer; color: inherit; }
 @media (max-width: 359px) { .statuses { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .st.on { box-shadow: 0 0 0 2px var(--text) inset; }
 .ff-hot b { font-size: 15px !important; }
+
+.tban.home { border-color: #4EA8FF; }
+.tban.home .go { color: #4EA8FF; }

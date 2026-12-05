@@ -17,7 +17,7 @@ const COLORS = [
 const HELP = 'SOS';
 const BAR = 'Au bar';
 const STATUSES = ['Je suis plein', "J'ai faim", 'Fatigué', BAR, 'Toilettes', 'Batterie faible', 'Je rentre', HELP];
-const EMOJI = { 'Je suis plein': '🤮', "J'ai faim": '🍔', 'Fatigué': '😴', 'Au bar': '🍺', 'Toilettes': '🚻', 'Batterie faible': '🪫', 'Je rentre': '🏠', SOS: '🆘', hot: '🔥', taxi: '🚕' };
+const EMOJI = { 'Je suis plein': '🤮', "J'ai faim": '🍔', 'Fatigué': '😴', 'Au bar': '🍺', 'Toilettes': '🚻', 'Batterie faible': '🔋', 'Je rentre': '🏠', SOS: '🆘', hot: '🔥', taxi: '🚕' };
 const emo = (st) => EMOJI[st] || '';
 const PLACES = [['taxi', tr('place_taxi'), 'T'], ['parking', tr('place_parking'), 'P']];
 const HOT_TTL_MIN = 30;
@@ -364,10 +364,10 @@ function onData(coll, docs, fromCache) {
   if (coll === 'members') detectMembers(prev, docs);
   if (coll === 'rdvs') detectRdvs(prev, docs);
   if (coll === 'meta') detectMeta(prev, docs);
-  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner();
+  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderHomeBanner();
   if (coll === 'meta' && S.sheet && S.sheet.type === 'sos' && !sosActive()) S.sheet = null;
   if (coll === 'meta' && S.sheet && S.sheet.type === 'tournee' && prev.tournee && !prev.tournee.closed && !tourneeView()) S.sheet = null;
-  if (S.sheet && ['rdv', 'tournee', 'sos', 'places'].includes(S.sheet.type)) renderSheet();
+  if (S.sheet && ['rdv', 'tournee', 'sos', 'places', 'home'].includes(S.sheet.type)) renderSheet();
   else if (!S.sheet) renderSheet();
 }
 
@@ -381,11 +381,43 @@ function detectMembers(prev, docs) {
       toast(EMOJI.hot + ' ' + tr('t_hot', { n: m.pseudo }), { color: m.color, btn: tr('see'), onBtn: () => focusHot(id) });
     }
     if (m.status && fresh(m.statusAt) && m.statusAt !== p.statusAt) {
-      if (m.status !== BAR && m.status !== HELP && m.status) {
+      if (m.status === HOME) {
+        toast(`${m.pseudo} : ${emo(m.status)} ${trStatus(m.status)}`, { color: m.color, btn: tr('reply'), onBtn: () => openSheet({ type: 'home', id }), sticky: true });
+      } else if (m.status !== BAR && m.status !== HELP && m.status) {
         toast(`${m.pseudo} : ${emo(m.status)} ${trStatus(m.status)}`, { color: m.color });
       }
     }
   }
+  // Réponses à mon "Je rentre"
+  const me = docs[S.uid], pme = prev[S.uid] || {};
+  if (me && homeActive(me)) {
+    for (const [uid, r] of Object.entries(me.homeReplies || {})) {
+      const pr = (pme.homeReplies || {})[uid];
+      if (uid !== S.uid && r && r.for === me.statusAt && (!pr || pr.r !== r.r || pr.for !== r.for)) {
+        toast(r.r === 'with' ? tr('home_reply_with', { n: r.pseudo }) : tr('home_reply_stay', { n: r.pseudo }), { color: r.color });
+      }
+    }
+  }
+}
+
+const HOME = 'Je rentre';
+const homeActive = (m) => m && m.status === HOME && m.statusAt > now() - RULES.statusTtlMin * MIN;
+const homeReplies = (m) => Object.entries(m.homeReplies || {}).filter(([, r]) => r && r.for === m.statusAt);
+function homeCounts(m) {
+  const r = homeReplies(m).map(([, x]) => x.r);
+  return { w: r.filter((x) => x === 'with').length, s: r.filter((x) => x === 'stay').length };
+}
+// Bandeau : mon propre départ en priorité, sinon le départ le plus récent d'un ami.
+function renderHomeBanner() {
+  const el = $('#homebanner'); if (!el) return;
+  const list = Object.entries(S.members).filter(([, m]) => homeActive(m))
+    .sort((a, b) => (b[0] === S.uid) - (a[0] === S.uid) || b[1].statusAt - a[1].statusAt);
+  if (!list.length) { el.innerHTML = ''; return; }
+  const [id, m] = list[0], isMine = id === S.uid, c = homeCounts(m);
+  const mine = (homeReplies(m).find(([uid]) => uid === S.uid) || [])[1];
+  el.innerHTML = `<button class="tban home" data-act="homesheet" data-v="${esc(id)}"><span class="d" style="background:${esc(m.color)}"></span>
+    <span class="tx"><b>🏠 ${isMine ? tr('home_me_title') : tr('home_title_x', { n: esc(m.pseudo) })}${list.length > 1 ? ` (+${list.length - 1})` : ''}</b><span>${tr('home_counts', c.w, c.s)}</span></span>
+    <span class="go">${isMine || mine ? tr('see') : tr('reply')}</span></button>`;
 }
 
 function detectRdvs(prev, docs) {
@@ -452,6 +484,7 @@ function startApp() {
     <div class="tiles" id="tiles"></div>
     <div id="sosbanner"></div>
     <div id="tbanner"></div>
+    <div id="homebanner"></div>
     <div class="mapwrap">
       <div id="map"></div>
       <div class="mapbanner hidden" id="banner">${tr('banner_pin')}</div>
@@ -467,10 +500,10 @@ function startApp() {
   <div class="toasts" id="toasts"></div>
   <div id="sheet-root"></div>`;
   initMap();
-  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderNet();
+  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderNet();
   startGeo();
   setInterval(tick, 1000);
-  setInterval(() => { renderMarkers(); renderTBanner(); renderSosBanner(); cleanup(); heartbeat(); }, 20000);
+  setInterval(() => { renderMarkers(); renderTBanner(); renderSosBanner(); renderHomeBanner(); cleanup(); heartbeat(); }, 20000);
   addEventListener('online', renderNet);
   addEventListener('offline', renderNet);
   document.addEventListener('visibilitychange', () => {
@@ -764,6 +797,14 @@ document.addEventListener('click', (e) => {
     case 'delay': S.delay = +v; renderSheet(); break;
     case 'saverdv': saveRdv(); break;
     case 'status': doStatus(v); break;
+    case 'homesheet': openSheet({ type: 'home', id: v }); break;
+    case 'homereply': {
+      const m = S.members[S.sheet.id]; if (!m || !homeActive(m)) break;
+      const reply = { pseudo: S.me.pseudo, color: S.me.color, r: v, for: m.statusAt, at: now() };
+      S.store.set('members', S.sheet.id, { homeReplies: { [S.uid]: reply } });
+      m.homeReplies = { ...(m.homeReplies || {}), [S.uid]: reply };
+      renderSheet(); renderHomeBanner(); break;
+    }
     case 'hot': doHot(); break;
     case 'places': S.newPin = defaultPin(); openSheet({ type: 'places' }); break;
     case 'saveplace': savePlace(v); break;
@@ -825,6 +866,7 @@ function doStatus(v) {
     return;
   }
   setStatus(active === v ? null : v);
+  if (v === HOME) { if (active === v) closeSheet(); else openSheet({ type: 'home', id: S.uid }); }
 }
 
 function setStatus(v) {
@@ -1089,6 +1131,24 @@ function renderSheet() {
       <button class="btn small ghost" data-act="newsession">${tr('change_session')}</button>
       ${isAdmin() ? `<button class="btn small ghost" style="color:var(--red);border-color:var(--red)" data-act="closesession">${tr('close_session')}</button>` : ''}
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
+  } else if (s.type === 'home') {
+    const m = S.members[s.id];
+    if (!m || !homeActive(m)) { S.sheet = null; rootEl.innerHTML = ''; return; }
+    const isMine = s.id === S.uid;
+    const replies = homeReplies(m).sort((a, b) => (a[1].r === 'with' ? -1 : 1));
+    const mine = (replies.find(([uid]) => uid === S.uid) || [])[1];
+    const rows = replies.map(([uid, r]) => `<div class="li"><span class="d" style="background:${esc(r.color)}"></span><span class="n">${esc(uid === S.uid ? tr('me') : r.pseudo)}</span><span class="v" style="color:${r.r === 'with' ? 'var(--green)' : 'var(--muted)'}">${r.r === 'with' ? tr('home_with') : tr('home_stay')}</span></div>`).join('');
+    const a = now() - m.statusAt < MIN ? tr('lt1') : ago(m.statusAt);
+    body = isMine
+      ? `<div><h2>🏠 ${tr('home_me_title')}</h2><p class="note">${tr('home_me_note')}</p></div>
+        <div class="list">${rows || `<p class="note">${tr('nobody_answered')}</p>`}</div>
+        <button class="btn small ghost" data-act="status" data-v="${HOME}">${tr('home_cancel')}</button>
+        <button class="btn small ghost" data-act="close">${tr('close')}</button>`
+      : `<div><h2>🏠 ${tr('home_title_x', { n: esc(m.pseudo) })}</h2><p class="note">${tr('home_note', { a })}</p></div>
+        <div class="row"><button class="btn ${mine && mine.r === 'with' ? 'green' : 'ghost'}" data-act="homereply" data-v="with">${tr('home_with')}</button><button class="btn ${mine && mine.r === 'stay' ? '' : 'ghost'}" data-act="homereply" data-v="stay">${tr('home_stay')}</button></div>
+        <button class="btn small ghost" data-act="focus" data-v="${esc(s.id)}">${tr('see_map')}</button>
+        <div class="list">${rows}</div>
+        <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'closeconfirm') {
     body = `<h2>${tr('close_q')}</h2><p class="note">${tr('close_note')}</p>
       <button class="btn red" data-act="closeok">${tr('close_session')}</button><button class="btn small ghost" data-act="members">${tr('cancel')}</button>`;
