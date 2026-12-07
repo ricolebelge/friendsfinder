@@ -11,6 +11,11 @@ export const firebaseConfig = {
 };
 
 // Centre du site du festival : Wisdom Valley, Pattaya (Plus Code 7P43X22C+V93).
+// Heure du festival : Thaïlande, UTC+7 toute l'année (pas d'heure d'été).
+// Toutes les heures affichées et saisies le sont à l'heure du festival, même si un
+// téléphone est resté à l'heure de Belgique.
+export const FESTIVAL_UTC_OFFSET_MIN = 7 * 60;
+
 export const VENUE = { lat: 12.95214, lng: 101.02092, zoom: 16 };
 
 // Zone préchargée pour l'usage hors réseau (environ 1,5 km autour du site).

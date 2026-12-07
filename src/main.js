@@ -2,7 +2,7 @@ import 'leaflet/dist/leaflet.css';
 import './style.css';
 import L from 'leaflet';
 import { openStore } from './store.js';
-import { VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES } from './config.js';
+import { VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES, FESTIVAL_UTC_OFFSET_MIN } from './config.js';
 import { tr, trStatus, trDrink, LANG, LANGS, setLang, guide } from './i18n.js';
 
 // ---------- Constantes ----------
@@ -47,7 +47,24 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const now = () => Date.now();
 const pad = (n) => String(n).padStart(2, '0');
-const hhmm = (t) => { const d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+// Heures à l'heure du festival (UTC+7), quel que soit le fuseau du téléphone.
+const TZ = FESTIVAL_UTC_OFFSET_MIN * MIN;
+const DAY = 24 * 60 * MIN;
+const hhmm = (t) => { const d = new Date(t + TZ); return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()); };
+const dayIdx = (t) => Math.floor((t + TZ) / DAY);
+// "02:00", ou "02:00 (demain)" si le RDV tombe un autre jour (après minuit).
+function when(t) {
+  const d = dayIdx(t) - dayIdx(now());
+  return d === 0 ? hhmm(t) : d === 1 ? tr('tomorrow_at', { h: hhmm(t) }) : tr('in_days_at', { n: d, h: hhmm(t) });
+}
+// Prochaine occurrence de "HH:MM" à l'heure du festival : aujourd'hui, ou demain si l'heure est passée.
+function nextAt(hm) {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hm || '');
+  if (!m) return null;
+  let t = dayIdx(now()) * DAY - TZ + (+m[1] * 60 + +m[2]) * MIN;
+  if (t <= now()) t += DAY;
+  return t;
+}
 const rid = (n = 12) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 function until(t) {
   const ms = t - now();
@@ -424,7 +441,7 @@ function renderHomeBanner() {
 function detectRdvs(prev, docs) {
   for (const [id, r] of Object.entries(docs)) {
     if (!prev[id] && r.by !== S.uid && fresh(r.createdAt)) {
-      toast(tr('t_rdv', { n: r.byName, h: hhmm(r.at) }), { color: r.byColor, btn: tr('reply'), onBtn: () => openSheet({ type: 'rdv', id }) });
+      toast(tr('t_rdv', { n: r.byName, h: when(r.at) }), { color: r.byColor, btn: tr('reply'), onBtn: () => openSheet({ type: 'rdv', id }) });
     }
   }
 }
@@ -580,7 +597,7 @@ function renderNet() {
 function tick() {
   const c = $('#clock'); if (c) c.textContent = hhmm(now());
   document.querySelectorAll('[data-until]').forEach((e) => { e.textContent = until(+e.dataset.until); });
-  if (S.sheet && S.sheet.type === 'new') { const t = $('#new-time'); if (t) t.textContent = hhmm(newRdvTime()); }
+  if (S.sheet && S.sheet.type === 'new') { const t = $('#new-time'); if (t) t.textContent = when(newRdvTime()); }
   // Un RDV qui vient d'expirer : on rafraîchit les dalles une fois par minute.
   if (new Date().getSeconds() === 0) { renderTiles(); renderMarkers(); renderTop(); }
 }
@@ -736,6 +753,14 @@ function cleanup() {
 }
 
 // ---------- Actions ----------
+// Heure précise d'un nouveau RDV : on met à jour le panneau sans le redessiner (garde le clavier et le repère).
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'rdv-time') return;
+  S.exactAt = e.target.value || null;
+  document.querySelectorAll('[data-act=delay]').forEach((c) => c.classList.toggle('on', !S.exactAt && S.delay === +c.dataset.v));
+  const t = $('#new-time'); if (t) t.textContent = when(newRdvTime());
+});
+
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b) return;
@@ -795,7 +820,7 @@ document.addEventListener('click', (e) => {
     case 'answer': answerRdv(S.sheet.id, v); break;
     case 'delrdv': S.store.del('rdvs', S.sheet.id); closeSheet(); break;
     case 'showrdv': { const r = S.rdvs[S.sheet.id]; closeSheet(); if (r) S.map.setView([r.lat, r.lng], 17); break; }
-    case 'delay': S.delay = +v; renderSheet(); break;
+    case 'delay': S.newRepere = ($('#repere') || {}).value || ''; S.delay = +v; S.exactAt = null; renderSheet(); break;
     case 'saverdv': saveRdv(); break;
     case 'status': doStatus(v); break;
     case 'homesheet': openSheet({ type: 'home', id: v }); break;
@@ -878,6 +903,7 @@ function setStatus(v) {
 
 // ---------- RDV ----------
 function newRdvTime() {
+  if (S.exactAt) { const t = nextAt(S.exactAt); if (t) return t; }
   return Math.ceil((now() + S.delay * MIN) / MIN) * MIN;
 }
 
@@ -885,7 +911,7 @@ function openNewRdv() {
   if (activeRdvs().length >= RULES.maxRdv) { toast(tr('max_rdv', { n: RULES.maxRdv })); return; }
   const c = S.map.getCenter();
   S.newPin = S.myPos ? { lat: S.myPos.lat, lng: S.myPos.lng } : { lat: c.lat, lng: c.lng };
-  S.delay = 30;
+  S.delay = 30; S.exactAt = null; S.newRepere = '';
   openSheet({ type: 'new' });
 }
 
@@ -894,13 +920,14 @@ function saveRdv() {
   if (activeRdvs().length >= RULES.maxRdv) { toast(tr('max_rdv_short', { n: RULES.maxRdv })); closeSheet(); return; }
   const rep = ($('#repere') && $('#repere').value.trim().slice(0, 60)) || '';
   const id = rid(10);
+  const at = newRdvTime();
   S.store.set('rdvs', id, {
-    lat: S.newPin.lat, lng: S.newPin.lng, at: newRdvTime(), repere: rep,
+    lat: S.newPin.lat, lng: S.newPin.lng, at, repere: rep,
     by: S.uid, byName: S.me.pseudo, byColor: S.me.color, createdAt: now(),
     responses: { [S.uid]: 'go' }
   }, false);
   closeSheet();
-  toast(tr('rdv_set', { h: hhmm(newRdvTime()) }));
+  toast(tr('rdv_set', { h: when(at) }));
 }
 
 function answerRdv(id, v) {
@@ -1172,7 +1199,7 @@ function renderSheet() {
   } else if (s.type === 'rdvlist') {
     const rows = activeRdvs().map((r, i) => {
       const go = Object.values(r.responses || {}).filter((a) => a === 'go').length;
-      return `<button class="li" data-act="rdv" data-id="${r.id}" style="border:none;color:inherit;width:100%;text-align:left"><span class="d" style="background:${rk(i).hex}"></span><span class="n">${hhmm(r.at)} · ${esc(r.repere || tr('pin_n', { n: i + 1 }))}</span><span class="v"><span data-until="${r.at}">${until(r.at)}</span> · ${tr('coming_n', go)}</span></button>`;
+      return `<button class="li" data-act="rdv" data-id="${r.id}" style="border:none;color:inherit;width:100%;text-align:left"><span class="d" style="background:${rk(i).hex}"></span><span class="n">${when(r.at)} · ${esc(r.repere || tr('pin_n', { n: i + 1 }))}</span><span class="v"><span data-until="${r.at}">${until(r.at)}</span> · ${tr('coming_n', go)}</span></button>`;
     }).join('');
     body = `<h2>${tr('all_rdv')}</h2><div class="list">${rows || `<p class="note">${tr('no_rdv')}</p>`}</div>
       <button class="btn small ghost" data-act="newrdv">${tr('new_rdv_btn')}</button>
@@ -1202,9 +1229,10 @@ function renderSheet() {
     const t = newRdvTime();
     body = `<h2>${tr('new_rdv_title')}</h2>
       <p class="note" style="margin:0">${tr('new_rdv_note')}</p>
-      <div class="chips">${RULES.rdvDelays.map((m) => `<button class="chip ${S.delay === m ? 'on' : ''}" data-act="delay" data-v="${m}">${m === 60 ? '1 h' : m + ' min'}</button>`).join('')}</div>
-      <p class="note">${tr('rdv_at_pre')}<b style="color:var(--text)" id="new-time">${hhmm(t)}</b>${tr('rdv_at_post')}</p>
-      <div class="field"><label for="repere">${tr('landmark')}</label><input id="repere" maxlength="60" placeholder="${tr('landmark_ph')}"></div>
+      <div class="chips">${RULES.rdvDelays.map((m) => `<button class="chip ${!S.exactAt && S.delay === m ? 'on' : ''}" data-act="delay" data-v="${m}">${m === 60 ? '1 h' : m + ' min'}</button>`).join('')}</div>
+      <div class="field inline"><label for="rdv-time">${tr('rdv_exact')}</label><input id="rdv-time" type="time" step="300" value="${esc(S.exactAt || '')}"></div>
+      <p class="note">${tr('rdv_at_pre')}<b style="color:var(--text)" id="new-time">${when(t)}</b>${tr('rdv_at_post')}</p>
+      <div class="field"><label for="repere">${tr('landmark')}</label><input id="repere" maxlength="60" placeholder="${tr('landmark_ph')}" value="${esc(S.newRepere || '')}"></div>
       <div class="row"><button class="btn small ghost" data-act="close">${tr('cancel')}</button><button class="btn small" data-act="saverdv">${tr('confirm_rdv')}</button></div>`;
   } else if (s.type === 'rdv') {
     const list = activeRdvs();
@@ -1218,7 +1246,7 @@ function renderSheet() {
       return `<div class="li"><span class="d" style="background:${esc(m.color)}"></span><span class="n">${esc(uid === S.uid ? tr('me') : m.pseudo || '?')}</span><span class="v">${lab}</span></div>`;
     }).join('');
     body = `<div><span style="font-size:12px;font-weight:700;color:${rk(i).css};text-transform:uppercase">${rk(i).lab}</span>
-      <h2>${tr('rdv_at_title', { h: hhmm(r.at) })} · <span data-until="${r.at}">${until(r.at)}</span></h2>
+      <h2>${tr('rdv_at_title', { h: when(r.at) })} · <span data-until="${r.at}">${until(r.at)}</span></h2>
       <p class="note">${esc(r.repere || tr('no_landmark'))} · ${esc(tr('proposed_by', { n: r.by === S.uid ? tr('me_lc') : r.byName }))}</p></div>
       <div class="chips three">${ANSWERS.map(([k, l, c]) => `<button class="chip ${c} ${mine === k ? 'on' : ''}" data-act="answer" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="list">${rows || `<p class="note">${tr('nobody_answered')}</p>`}</div>
