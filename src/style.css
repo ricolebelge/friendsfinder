@@ -179,3 +179,11 @@ button { cursor: pointer; color: inherit; }
 
 .tban.home { border-color: #4EA8FF; }
 .tban.home .go { color: #4EA8FF; }
+.tban.a2hs { border-color: #4EA8FF; background: #14213a; }
+.tban.a2hs .linkbtn { text-decoration: none; font-size: inherit; }
+.tban.a2hs .tx span { white-space: normal; }
+.tban.a2hs .go { color: #4EA8FF; font-size: 13px; font-weight: 700; }
+.tban.a2hs .x { color: var(--muted); font-size: 16px; padding: 4px 2px 4px 6px; flex: none; }
+.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; line-height: 1.45; }
+.placebox.warn { border: 2px solid var(--red); }
+.app.placing #a2hsbanner { display: none; }

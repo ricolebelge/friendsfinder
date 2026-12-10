@@ -107,8 +107,26 @@ const S = {
 const root = $('#root');
 
 // ---------- Démarrage ----------
+// iPhone : l'appli posée sur l'écran d'accueil a son propre stockage, séparé de Safari. Son adresse de départ
+// porte donc la session (s) et l'identité (u) pour y entrer directement au premier lancement.
+const UA = navigator.userAgent;
+const isIOS = /iPad|iPhone|iPod/.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isAndroid = /Android/i.test(UA);
+const isStandalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const isInApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|Messenger|Snapchat|TikTok/i.test(UA);
 const params = new URLSearchParams(location.search);
 S.sid = params.get('s');
+if (params.has('u')) {
+  const u = params.get('u');
+  params.delete('u');
+  history.replaceState(null, '', location.origin + location.pathname + (params.toString() ? '?' + params : ''));
+  if (isStandalone) {
+    const last = lsGet('ff:last');
+    if (last) S.sid = last; // l'appli a déjà servi : on reprend sa dernière session
+    else if (S.sid && /^[a-z0-9]{8,32}$/.test(u || '') && !lsGet('ff:' + S.sid)) { lsSet('ff:uid:' + S.sid, u); S.adopt = true; }
+    if (S.sid !== params.get('s')) history.replaceState(null, '', sessionUrl(S.sid));
+  }
+}
 if (!S.sid && !params.has('new') && lsGet('ff:last')) {
   S.sid = lsGet('ff:last');
   history.replaceState(null, '', sessionUrl(S.sid));
@@ -136,7 +154,11 @@ async function boot() {
   S.store.watch('members', (d, c) => onData('members', d, c));
   S.store.watch('rdvs', (d, c) => onData('rdvs', d, c));
   S.store.watch('meta', (d, c) => onData('meta', d, c));
-  if (S.me) {
+  if (S.adopt && !S.me) {
+    // Premier lancement depuis l'écran d'accueil : on reprend son pseudo et sa couleur dès que la liste arrive.
+    root.innerHTML = '<div class="join"><h1>Friendsfinder</h1></div>';
+    setTimeout(() => { if (!S.me && !S.started && !S.ended) { S.adopt = false; renderJoin(); } }, 5000);
+  } else if (S.me) {
     // On attend les données (3 s max, pour le mode hors réseau) afin de vérifier que la session est encore active.
     root.innerHTML = '<div class="join"><h1>Friendsfinder</h1></div>';
     setTimeout(() => { if (!S.started && !S.ended) startApp(); }, 3000);
@@ -346,6 +368,24 @@ function renderEnded(last, closed) {
   </div><div id="sheet-root"></div>`;
 }
 
+// iPhone dans Safari : l'icône posée sur l'écran d'accueil ouvrira cette adresse (session + identité).
+function setHomeScreenUrl() {
+  if (!isIOS || isStandalone) return;
+  const p = new URLSearchParams(location.search);
+  p.set('s', S.sid); p.set('u', S.uid);
+  const url = location.origin + location.pathname + '?' + p.toString();
+  history.replaceState(null, '', url);
+  const link = document.querySelector('link[rel=manifest]');
+  if (!link) return;
+  const abs = (f) => new URL(f, location.href).href;
+  const manifest = {
+    name: 'Friendsfinder', short_name: 'Friendsfinder', start_url: url, scope: abs('./'), display: 'standalone',
+    background_color: '#0E0F1A', theme_color: '#0E0F1A',
+    icons: [{ src: abs('icon-192.png'), sizes: '192x192', type: 'image/png' }, { src: abs('icon-512.png'), sizes: '512x512', type: 'image/png' }]
+  };
+  link.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
+}
+
 function rememberSession() {
   lsSet('ff:last', S.sid);
   const name = (S.meta.info && S.meta.info.name) || (S.form && S.form.name) || '';
@@ -375,6 +415,11 @@ function onData(coll, docs, fromCache) {
   if (S.ended) return;
   if (checkExpired()) return;
   if (!S.started) {
+    if (S.adopt && !S.me && S.members[S.uid]) {
+      const m = S.members[S.uid];
+      S.me = { pseudo: m.pseudo, color: m.color }; lsSet('ff:' + S.sid, S.me);
+    }
+    if (S.adopt && !S.me && !S.server.members) return;
     if (S.me) { if (S.ready.members && S.ready.rdvs && S.ready.meta) startApp(); }
     else if (S.sid) renderJoin();
     return;
@@ -426,6 +471,28 @@ function homeCounts(m) {
   return { w: r.filter((x) => x === 'with').length, s: r.filter((x) => x === 'stay').length };
 }
 // Bandeau : mon propre départ en priorité, sinon le départ le plus récent d'un ami.
+// Ajouter à l'écran d'accueil : bandeau bien visible tant que l'appli n'est pas installée (masquable 12 h).
+let installPrompt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; renderA2hsBanner(); });
+addEventListener('appinstalled', () => { installPrompt = null; lsSet('ff:a2hsHide', now() + 365 * 24 * 60 * MIN); renderA2hsBanner(); });
+const canA2hs = () => !isStandalone && (isIOS || isAndroid || !!installPrompt);
+function renderA2hsBanner() {
+  const el = $('#a2hsbanner'); if (!el) return;
+  if (!canA2hs() || (lsGet('ff:a2hsHide') || 0) > now()) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="tban a2hs"><button class="tx linkbtn" data-act="a2hs" style="text-align:left;color:inherit"><b>${tr('a2hs_title')}</b><span>${tr('a2hs_sub')}</span></button>
+    <button class="go linkbtn" data-act="a2hs">${tr('a2hs_go')}</button><button class="x linkbtn" data-act="a2hshide" aria-label="${tr('a2hs_later')}">✕</button></div>`;
+}
+const SHARE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-3px;color:#4EA8FF"><path d="M12 3v12M7 8l5-5 5 5M5 12v8h14v-8"/></svg>';
+function a2hsSheetHtml() {
+  const steps = (keys) => `<ol class="steps">${keys.map((k) => `<li>${tr(k, { i: SHARE_ICON })}</li>`).join('')}</ol>`;
+  let body = `<h2>${tr('a2hs_sheet')}</h2><p class="note">${tr('a2hs_why')}</p>`;
+  if (isInApp) body += `<div class="placebox warn"><b>${tr('a2hs_inapp')}</b></div>`;
+  if (installPrompt) body += `<button class="btn" data-act="a2hsinstall">${tr('a2hs_install')}</button>`;
+  else if (isIOS) body += steps(['a2hs_ios1', 'a2hs_ios2', 'a2hs_ios3']);
+  else body += steps(['a2hs_and1', 'a2hs_and2', 'a2hs_and3']);
+  return body + `<button class="btn small ghost" data-act="close">${tr('close')}</button>`;
+}
+
 function renderHomeBanner() {
   const el = $('#homebanner'); if (!el) return;
   const list = Object.entries(S.members).filter(([, m]) => homeActive(m))
@@ -489,6 +556,7 @@ function detectMeta(prev, docs) {
 function startApp() {
   S.started = true;
   rememberSession();
+  setHomeScreenUrl();
   root.innerHTML = `<div class="app">
     <div class="top">
       <div style="min-width:0"><div class="title">Friendsfinder</div><button class="meta linkbtn" id="top-meta" data-act="members"></button></div>
@@ -503,6 +571,7 @@ function startApp() {
     <div id="sosbanner"></div>
     <div id="tbanner"></div>
     <div id="homebanner"></div>
+    <div id="a2hsbanner"></div>
     <div class="mapwrap">
       <div id="map"></div>
       <div class="mapbanner hidden" id="banner">${tr('banner_pin')}</div>
@@ -518,7 +587,7 @@ function startApp() {
   <div class="toasts" id="toasts"></div>
   <div id="sheet-root"></div>`;
   initMap();
-  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderNet();
+  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderA2hsBanner(); renderNet();
   startGeo();
   setInterval(tick, 1000);
   setInterval(() => { renderMarkers(); renderTBanner(); renderSosBanner(); renderHomeBanner(); cleanup(); heartbeat(); }, 20000);
@@ -873,6 +942,11 @@ document.addEventListener('click', (e) => {
     case 'share': shareInvite(); break;
     case 'copy': copyInvite(); break;
     case 'close': closeSheet(); break;
+    case 'a2hs': openSheet({ type: 'a2hs' }); break;
+    case 'a2hshide': lsSet('ff:a2hsHide', now() + 12 * 60 * MIN); renderA2hsBanner(); break;
+    case 'a2hsinstall':
+      if (installPrompt) { const ev = installPrompt; installPrompt = null; ev.prompt(); ev.userChoice.finally(() => { closeSheet(); renderA2hsBanner(); }); }
+      break;
   }
 });
 
@@ -1127,8 +1201,10 @@ function renderSheet() {
       <div class="linkbox">${esc(inviteUrl())}</div>
       <p class="note" style="margin:0">${tr('code_label')} <b style="color:var(--text);letter-spacing:0.05em">${esc(S.sid)}</b></p>
       <div class="row"><button class="btn" data-act="share">${tr('share')}</button><button class="btn ghost" data-act="copy">${tr('copy')}</button></div>
-      <p class="note">${tr('home_tip')}</p>
+      ${canA2hs() ? `<button class="btn ghost" data-act="a2hs">${tr('a2hs_btn')}</button>` : ''}
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
+  } else if (s.type === 'a2hs') {
+    body = a2hsSheetHtml();
   } else if (s.type === 'guide') {
     body = `<h2>${tr('guide_title')}</h2>
       ${guide().map(([title, text]) => `<div class="placebox"><b>${esc(title)}</b><p class="note" style="margin:6px 0 0;color:var(--text);opacity:0.85">${esc(text)}</p></div>`).join('')}
