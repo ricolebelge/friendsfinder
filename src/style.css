@@ -48,13 +48,16 @@ button { cursor: pointer; color: inherit; }
 .tile .left { font-size: 12px; font-weight: 600; }
 .tile .s { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile.empty { border: 2px dashed var(--line); align-items: center; justify-content: center; color: var(--muted); font-size: 12px; text-align: center; }
-.tile.now { animation: pulse 1s infinite alternate; }
-@keyframes pulse { to { background: #2a2c40; } }
+.tile.now { background: #2a2c40; animation: pulse 1s 6 alternate; } /* 3 clignotements puis fixe : pas d'animation sans fin */
+@keyframes pulse { from { background: var(--surface); } to { background: #2a2c40; } }
 
 .mapwrap { position: relative; flex: 1; min-height: 180px; border-radius: 16px; overflow: hidden; background: #1B2A26; }
 #map { position: absolute; inset: 0; background: #1B2A26; }
 .mapbanner { position: absolute; z-index: 500; left: 50%; transform: translateX(-50%); top: 10px; background: rgba(14,15,26,0.92); padding: 8px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .mapbtn { position: absolute; z-index: 500; right: 10px; bottom: 10px; }
+.syncbtn { bottom: 62px; width: auto; min-width: 44px; padding: 0 10px; gap: 6px; display: flex; align-items: center; font-size: 12px; font-weight: 600; }
+.syncbtn.busy svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 .netstate { position: absolute; z-index: 500; left: 10px; bottom: 10px; font-size: 11px; background: rgba(14,15,26,0.9); padding: 4px 8px; border-radius: 6px; color: var(--muted); }
 .netstate.off { color: var(--yellow); }
 

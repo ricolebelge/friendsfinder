@@ -1,4 +1,4 @@
-// Serveur de test : imite Firestore (collections, fusion profonde, diffusion en temps réel).
+// Serveur de test : imite Firestore (collections, fusion profonde, diffusion en temps réel aux collections suivies en direct, lecture ponctuelle avec get).
 import { WebSocketServer } from 'ws';
 
 function deepMerge(target, src) {
@@ -15,19 +15,26 @@ const db = {}; // key `${sid}/${coll}` -> { id: data }
 const watchers = {}; // key -> Set(ws)
 const wss = new WebSocketServer({ port });
 
+// seq : dernier message de ce client traité par le serveur (le client réapplique ses écritures plus récentes).
 function broadcast(key) {
   const [, coll] = key.split('/');
-  const msg = JSON.stringify({ type: 'snap', coll, docs: db[key] || {} });
-  for (const ws of watchers[key] || []) if (ws.readyState === 1) ws.send(msg);
+  for (const ws of watchers[key] || []) {
+    if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'snap', coll, docs: db[key] || {}, seq: ws.lastSeq || 0 }));
+  }
 }
 
 wss.on('connection', (ws) => {
   ws.on('message', (raw) => {
     const m = JSON.parse(raw);
     const key = `${m.sid}/${m.coll}`;
+    ws.lastSeq = m.seq || 0;
     if (m.op === 'watch') {
       (watchers[key] = watchers[key] || new Set()).add(ws);
-      ws.send(JSON.stringify({ type: 'snap', coll: m.coll, docs: db[key] || {} }));
+      ws.send(JSON.stringify({ type: 'snap', coll: m.coll, docs: db[key] || {}, seq: ws.lastSeq }));
+      return;
+    }
+    if (m.op === 'get') {
+      ws.send(JSON.stringify({ type: 'snap', coll: m.coll, docs: db[key] || {}, get: true, seq: ws.lastSeq }));
       return;
     }
     db[key] = db[key] || {};

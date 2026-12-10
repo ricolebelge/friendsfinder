@@ -26,15 +26,13 @@ export const RULES = {
   shownRdv: 3, // 3 dalles affichées : les 3 prochains RDV
   maxRdv: 12, // nombre maximum de RDV à venir
   rdvDelays: [15, 30, 45, 60], // minutes
-  rdvGraceMin: 5, // un RDV reste affiché "C'est l'heure" 5 min puis disparaît
-  sendMinIntervalMs: 2 * 60 * 1000, // au plus un envoi toutes les 2 min en mouvement
-  sendMinDistanceM: 30, // et seulement si on a bougé d'au moins 30 m
-  heartbeatMs: 5 * 60 * 1000, // sinon un rafraîchissement toutes les 5 min si l'appli est ouverte
+  rdvGraceMin: 5, // un RDV reste affiché "C'est l'heure" 5 min (à partir du moment où on le voit) puis disparaît
+  rdvKeepMin: 120, // un RDV passé est gardé 2 h pour ceux qui ouvrent l'appli en retard, puis supprimé
   statusTtlMin: 45, // un statut s'efface après 45 min
   tourneeTtlMin: 15, // une tournée se ferme seule après 15 min
   pingTtlMin: 10, // une demande "Où êtes-vous ?" est valable 10 min
-  presenceMs: 2 * 60 * 1000, // l'appli ouverte signale sa présence toutes les 2 min
-  onlineWindowMs: 5 * 60 * 1000, // sans signal depuis 5 min, l'ami passe hors ligne
+  // Position et présence ne partent qu'à la demande (bouton Synchro, ouverture de l'appli) : économie de batterie.
+  onlineWindowMs: 15 * 60 * 1000, // sans synchro depuis 15 min, l'ami passe hors ligne
   sessionIdleMs: 24 * 60 * 60 * 1000 // une session sans aucune activité depuis 24 h est terminée
 };
 

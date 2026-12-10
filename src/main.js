@@ -151,9 +151,7 @@ async function boot() {
   }
   S.uid = lsGet('ff:uid:' + S.sid) || S.uid;
   S.me = lsGet('ff:' + S.sid);
-  S.store.watch('members', (d, c) => onData('members', d, c));
-  S.store.watch('rdvs', (d, c) => onData('rdvs', d, c));
-  S.store.watch('meta', (d, c) => onData('meta', d, c));
+  watchAll();
   if (S.adopt && !S.me) {
     // Premier lancement depuis l'écran d'accueil : on reprend son pseudo et sa couleur dès que la liste arrive.
     root.innerHTML = '<div class="join"><h1>Friendsfinder</h1></div>';
@@ -303,9 +301,7 @@ async function doCreate() {
   try { S.store = await openStore(S.sid); } catch (e) { return formError(e.message); }
   await S.store.set('meta', 'info', { name: S.form.name, by: S.uid, byName: S.form.pseudo, createdAt: now() }, false);
   saveMe();
-  S.store.watch('members', (d, c) => onData('members', d, c));
-  S.store.watch('rdvs', (d, c) => onData('rdvs', d, c));
-  S.store.watch('meta', (d, c) => onData('meta', d, c));
+  watchAll();
   startApp();
   openSheet({ type: 'invite', first: true });
 }
@@ -323,6 +319,16 @@ function saveMe() {
   S.me = { pseudo: S.form.pseudo, color: S.form.color };
   lsSet('ff:' + S.sid, S.me);
   S.store.set('members', S.uid, { pseudo: S.me.pseudo, color: S.me.color, joinedAt: now(), removed: false });
+}
+
+// ---------- Données ----------
+// Économie de batterie : amis et RDV ne sont relus qu'à la demande (bouton Synchro, ouverture de l'appli).
+// Seules les alertes (meta : SOS, « Où êtes-vous ? », tournée) arrivent en direct.
+function watchAll() {
+  S.store.watch('members', (d, c) => onData('members', d, c));
+  S.store.watch('rdvs', (d, c) => onData('rdvs', d, c));
+  S.store.watch('meta', (d, c) => onData('meta', d, c), true);
+  S.store.refresh();
 }
 
 // ---------- Données temps réel ----------
@@ -519,7 +525,7 @@ function detectMeta(prev, docs) {
     const key = 'ff:ping:' + S.sid;
     if ((lsGet(key) || 0) < ping.at) {
       lsSet(key, ping.at);
-      sendPositionNow();
+      locateOnce();
       toast(tr('t_ping', { n: ping.byName }), { color: ping.byColor });
     }
   }
@@ -576,6 +582,7 @@ function startApp() {
       <div id="map"></div>
       <div class="mapbanner hidden" id="banner">${tr('banner_pin')}</div>
       <div class="netstate" id="net"></div>
+      <button class="iconbtn mapbtn syncbtn" id="syncbtn" data-act="sync" aria-label="${tr('sync_aria')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2"/><path d="M21 4v5h-5M3 20v-5h5"/></svg><span id="syncage"></span></button>
       <button class="iconbtn mapbtn" data-act="center" aria-label="${tr('center_aria')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
     </div>
     <div class="actions">
@@ -588,25 +595,37 @@ function startApp() {
   <div id="sheet-root"></div>`;
   initMap();
   renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderA2hsBanner(); renderNet();
-  startGeo();
-  setInterval(tick, 1000);
-  setInterval(() => { renderMarkers(); renderTBanner(); renderSosBanner(); renderHomeBanner(); cleanup(); heartbeat(); }, 20000);
+  renderSync();
+  if (!('geolocation' in navigator)) { S.geoError = tr('geo_unavailable'); renderNet(); }
+  locateOnce().then(() => { S.lastSync = now(); renderSync(); });
+  // Une mise à jour par minute, calée sur le changement de minute (l'affichage ne change pas plus souvent).
+  setTimeout(() => { tick(); setInterval(tick, MIN); }, MIN - (Date.now() % MIN) + 50);
   addEventListener('online', renderNet);
   addEventListener('offline', renderNet);
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) presence(false);
-    else { presence(true); sendPositionNow(); }
+    else sync();
   });
   addEventListener('pagehide', () => presence(false));
   presence(true);
-  setInterval(presenceTick, 15000);
   registerSW();
 }
 
+// « C'est l'heure » reste affiché 5 min à partir du moment où on l'a vu, même si on ouvre l'appli en retard
+// (dans la limite de rdvKeepMin). Mémorisé par téléphone.
+function rdvSeen() { return lsGet('ff:rdvSeen:' + S.sid) || {}; }
+function markRdvSeen(id) {
+  if (document.hidden) return;
+  const seen = rdvSeen(); if (seen[id]) return;
+  seen[id] = now();
+  for (const [k, t] of Object.entries(seen)) if (t < now() - DAY) delete seen[k];
+  lsSet('ff:rdvSeen:' + S.sid, seen);
+}
 function activeRdvs() {
-  const limit = now() - RULES.rdvGraceMin * MIN;
+  const seen = rdvSeen(), grace = RULES.rdvGraceMin * MIN;
   return Object.entries(S.rdvs)
-    .filter(([, r]) => r && r.at > limit)
+    .filter(([id, r]) => r && r.at > now() - RULES.rdvKeepMin * MIN
+      && (r.at > now() - grace || !seen[id] || seen[id] > now() - grace))
     .map(([id, r]) => ({ id, ...r }))
     .sort((a, b) => a.at - b.at);
 }
@@ -630,6 +649,7 @@ function renderTiles() {
     const answers = Object.values(r.responses || {});
     const go = answers.filter((a) => a === 'go').length, late = answers.filter((a) => a === 'late').length;
     const isNow = r.at <= now();
+    if (isNow) markRdvSeen(r.id);
     html += `<button class="tile ${isNow ? 'now' : ''}" style="--c:${rk(i).css}" data-act="rdv" data-id="${r.id}">
       <span class="lab">${rk(i).lab}</span><span class="h">${hhmm(r.at)}</span>
       <span class="left" data-until="${r.at}">${until(r.at)}</span>
@@ -664,11 +684,28 @@ function renderNet() {
 }
 
 function tick() {
-  const c = $('#clock'); if (c) c.textContent = hhmm(now());
-  document.querySelectorAll('[data-until]').forEach((e) => { e.textContent = until(+e.dataset.until); });
+  if (S.ended) return;
   if (S.sheet && S.sheet.type === 'new') { const t = $('#new-time'); if (t) t.textContent = when(newRdvTime()); }
-  // Un RDV qui vient d'expirer : on rafraîchit les dalles une fois par minute.
-  if (new Date().getSeconds() === 0) { renderTiles(); renderMarkers(); renderTop(); }
+  renderTop(); renderTiles(); renderMarkers(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderSync();
+  cleanup();
+}
+
+// ---------- Synchro à la demande ----------
+// Rien ne part ni n'arrive tout seul (sauf les alertes) : la position est prise une fois et envoyée,
+// puis les amis et RDV sont relus une fois. Au bouton Synchro et à chaque retour dans l'appli.
+function sync() {
+  if (!S.store || S.ended || S.syncing) return;
+  S.syncing = true; renderSync();
+  Promise.all([S.store.refresh().catch(() => {}), locateOnce()]).finally(() => {
+    S.syncing = false; S.lastSync = now(); renderSync();
+  });
+}
+
+function renderSync() {
+  const b = $('#syncbtn'); if (!b) return;
+  b.classList.toggle('busy', !!S.syncing);
+  const age = $('#syncage');
+  if (age) age.textContent = S.syncing ? '…' : S.lastSync ? (now() - S.lastSync < MIN ? tr('lt1') : ago(S.lastSync)) : '';
 }
 
 // ---------- Carte ----------
@@ -750,9 +787,14 @@ function focusMember(id) {
 }
 
 // ---------- Position ----------
-function startGeo() {
-  if (!('geolocation' in navigator)) { S.geoError = tr('geo_unavailable'); renderNet(); return; }
-  navigator.geolocation.watchPosition(onPos, onGeoErr, { enableHighAccuracy: false, maximumAge: 60000, timeout: 30000 });
+// Position prise une seule fois (le GPS s'éteint ensuite), puis envoyée. Sans position : présence seule.
+function locateOnce() {
+  return new Promise((done) => {
+    if (!('geolocation' in navigator)) { presence(true); done(); return; }
+    navigator.geolocation.getCurrentPosition((p) => { onPos(p); sendPos(); done(); },
+      (err) => { onGeoErr(err); presence(true); done(); },
+      { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+  });
 }
 
 function onGeoErr(err) {
@@ -772,12 +814,6 @@ function onPos(p) {
     S.centered = true;
     if (dist(S.myPos, VENUE) > 3000) S.map.setView([S.myPos.lat, S.myPos.lng], 16);
   }
-  const ls = S.lastSent;
-  if (!ls) sendPos();
-  else {
-    const dt = now() - ls.t, d = dist(ls, S.myPos);
-    if ((d >= RULES.sendMinDistanceM && dt >= RULES.sendMinIntervalMs) || dt >= RULES.heartbeatMs) sendPos();
-  }
   renderMarkers(); renderNet();
 }
 
@@ -794,9 +830,6 @@ function presence(online) {
   S.lastPresence = now();
   S.store.set('members', S.uid, { online, lastSeen: now(), ...batFields() });
 }
-function presenceTick() {
-  if (!document.hidden && (!S.lastPresence || now() - S.lastPresence >= RULES.presenceMs)) presence(true);
-}
 
 function sendPos() {
   if (!S.myPos || !S.store || S.ended) return;
@@ -805,19 +838,11 @@ function sendPos() {
   S.store.set('members', S.uid, { lat: S.myPos.lat, lng: S.myPos.lng, acc: S.myPos.acc, posAt: now(), online: true, lastSeen: now(), ...batFields() });
 }
 
-function sendPositionNow() {
-  if (!('geolocation' in navigator)) return;
-  navigator.geolocation.getCurrentPosition((p) => { onPos(p); sendPos(); }, () => sendPos(), { enableHighAccuracy: false, maximumAge: 30000, timeout: 15000 });
-}
-
-function heartbeat() {
-  if (S.lastSent && now() - S.lastSent.t >= RULES.heartbeatMs && !document.hidden) sendPositionNow();
-}
 
 function cleanup() {
-  // Supprime les RDV passés depuis plus de 10 min pour libérer la base.
+  // Supprime les RDV passés depuis longtemps (gardés un moment pour ceux qui n'ont pas ouvert l'appli à l'heure).
   for (const [id, r] of Object.entries(S.rdvs)) {
-    if (r && r.at < now() - (RULES.rdvGraceMin + 10) * MIN) S.store.del('rdvs', id);
+    if (r && r.at < now() - RULES.rdvKeepMin * MIN) S.store.del('rdvs', id);
   }
 }
 
@@ -880,7 +905,8 @@ document.addEventListener('click', (e) => {
     case 'guide': readForm(); openSheet({ type: 'guide' }); break;
     case 'lang': setLang(v); location.reload(); break;
     case 'focus': closeSheet(); focusMember(v); break;
-    case 'retrygeo': S.geoError = null; renderNet(); sendPositionNow(); break;
+    case 'retrygeo': S.geoError = null; renderNet(); sync(); break;
+    case 'sync': sync(); break;
     case 'center': if (S.myPos) S.map.setView([S.myPos.lat, S.myPos.lng], 17); else S.map.setView([VENUE.lat, VENUE.lng], VENUE.zoom); break;
     case 'ping': doPing(); break;
     case 'newrdv': openNewRdv(); break;
@@ -912,7 +938,7 @@ document.addEventListener('click', (e) => {
       const reply = { pseudo: S.me.pseudo, color: S.me.color, r: v, at: now() };
       S.store.set('meta', 'sos', { replies: { [S.uid]: reply } });
       if (S.meta.sos) S.meta.sos.replies = { ...(S.meta.sos.replies || {}), [S.uid]: reply };
-      if (v === 'come') sendPositionNow();
+      if (v === 'come') locateOnce();
       renderSheet(); renderSosBanner(); break;
     }
     case 'sosend':
@@ -952,7 +978,7 @@ document.addEventListener('click', (e) => {
 
 function doPing() {
   S.store.set('meta', 'ping', { by: S.uid, byName: S.me.pseudo, byColor: S.me.color, at: now() }, false);
-  sendPositionNow();
+  locateOnce();
   toast(tr('ping_sent'));
 }
 
@@ -1070,7 +1096,7 @@ function sendSos() {
   S.store.set('meta', 'sos', s, false);
   S.meta = { ...S.meta, sos: s };
   setStatus(HELP);
-  sendPositionNow();
+  locateOnce();
   openSheet({ type: 'sos' });
   renderSosBanner();
 }
