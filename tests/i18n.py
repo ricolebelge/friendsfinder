@@ -2,6 +2,13 @@
 import os, re
 from playwright.sync_api import sync_playwright, expect
 
+def sync(*pages):
+    """Bouton Synchro : position envoyée puis amis et RDV relus (rien n'arrive tout seul sauf les alertes)."""
+    for pg in pages:
+        pg.locator('#syncbtn').dispatch_event('click')
+        expect(pg.locator('#syncbtn.busy')).to_have_count(0)
+        pg.wait_for_timeout(300)
+
 BASE = 'http://localhost:5173/'
 MOCK = 'mock=ws://localhost:8787'
 OUT = os.path.join(os.path.dirname(__file__), 'out')
@@ -52,12 +59,14 @@ with sync_playwright() as p:
     # Un statut envoyé en espagnol arrive dans la langue de chacun
     patri.click('[data-act=status][data-v="J\'ai faim"]')
     expect(patri.locator('.st.on')).to_have_attribute('aria-label', 'Tengo hambre')
+    sync(eric, fluffy)
     expect(eric.locator('.toast', has_text="Patri : 🍔 J'ai faim")).to_be_visible()
     expect(fluffy.locator('.toast', has_text="Patri : 🍔 I'm hungry")).to_be_visible()
     print('OK - statut traduit chez chacun')
 
     # RDV + tournée
     eric.click('.actions [data-act=newrdv]'); eric.click('[data-act=saverdv]')
+    sync(fluffy, patri)
     expect(fluffy.locator('.tile .lab').first).to_have_text(re.compile('next', re.I))
     expect(fluffy.locator('.tile .left').first).to_have_text('in 30 min')
     expect(patri.locator('.tile .lab').first).to_have_text(re.compile('próxima', re.I))
@@ -119,6 +128,7 @@ with sync_playwright() as p:
     patri2.goto(f'{BASE}?s={sid}&{MOCK}')
     patri2.locator('[data-act=claim]', has_text='Patri').click()
     expect(patri2.locator('.st.on')).to_have_attribute('aria-label', 'Tengo hambre')
+    sync(eric)
     expect(eric.locator('#top-meta')).to_contain_text('3 friends')
     print('OK - reprendre sa place depuis un autre téléphone (pas de doublon)')
 
