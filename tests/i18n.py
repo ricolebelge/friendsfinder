@@ -110,7 +110,7 @@ with sync_playwright() as p:
     # Changer de session : écran de création avec les sessions récentes
     fluffy.click('#top-meta'); fluffy.click('[data-act=newsession]')
     expect(fluffy.locator('[data-act=homejoin]')).to_contain_text('Join a session')
-    expect(fluffy.locator('[data-act=gosession]')).to_contain_text('TML Belgique')
+    expect(fluffy.locator('[data-act=gosession]')).to_contain_text('TML Summer')
     print('OK - changer de session + sessions récentes')
 
     # Coller un lien d'invitation depuis l'écran de création

@@ -21,8 +21,8 @@ export const FESTIVAL_UTC_OFFSET_MIN = 2 * 60;
 export const VENUE = { lat: 51.0885, lng: 4.3825, zoom: 16 };
 
 // Zone préchargée pour l'usage hors réseau : De Schorre et les alentours
-// (DreamVille, gare et parkings proches), environ 2 km autour du site.
-export const OFFLINE_BBOX = { south: 51.074, west: 4.360, north: 51.100, east: 4.405 };
+// jusqu'à Reet, Bosstraat, Terhagen et De Hoek (zone montrée par Eric), plus Boom et sa gare.
+export const OFFLINE_BBOX = { south: 51.074, west: 4.360, north: 51.106, east: 4.420 };
 export const OFFLINE_ZOOMS = [15, 16, 17];
 
 export const RULES = {

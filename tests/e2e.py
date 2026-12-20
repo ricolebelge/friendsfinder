@@ -63,7 +63,7 @@ with sync_playwright() as p:
     # 2. Tom rejoint, la couleur d'Eric est grisée
     tom.goto(f'{BASE}?s={sid}&{MOCK}')
     expect(tom.locator('.join .sub').first).to_contain_text("Eric t'invite")
-    expect(tom.locator('.join h1')).to_have_text('TML Belgique')
+    expect(tom.locator('.join h1')).to_have_text('TML Summer')
     expect(tom.locator('[data-v="#4EA8FF"]')).to_be_disabled()
     tom.fill('#f-pseudo', 'Tom')
     tom.click('[data-act=color][data-v="#FF6FB5"]')

@@ -102,7 +102,7 @@ const S = {
   members: {}, rdvs: {}, meta: {}, ready: { members: false, rdvs: false, meta: false }, server: {},
   startedAt: now(), started: false, sheet: null, newPin: null, delay: 30,
   myPos: null, lastSent: null, centered: false, geoError: null,
-  form: { name: 'TML Belgique', pseudo: '', color: null }, mk: {}, pk: {}, newMk: null, map: null
+  form: { name: 'TML Summer', pseudo: '', color: null }, mk: {}, pk: {}, newMk: null, map: null
 };
 const root = $('#root');
 
