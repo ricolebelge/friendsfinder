@@ -71,7 +71,7 @@ with sync_playwright() as p:
     tom.screenshot(path=f'{OUT}/2-rejoindre.png')
     tom.click('[data-act=join]')
     expect(tom.locator('.sheet h2')).to_have_text("Mode d'emploi")  # le mode d'emploi s'ouvre au premier passage
-    expect(tom.locator('.sheet .placebox')).to_have_count(11)
+    expect(tom.locator('.sheet .placebox')).to_have_count(12)
     tom.screenshot(path=f'{OUT}/2b-mode-emploi.png')
     tom.click('.sheet [data-act=close]')
     step('rejoindre + couleur déjà prise grisée + mode d\'emploi au premier passage')
