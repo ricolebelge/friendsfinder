@@ -2,7 +2,7 @@ import 'leaflet/dist/leaflet.css';
 import './style.css';
 import L from 'leaflet';
 import { openStore } from './store.js';
-import { VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES, FESTIVAL_UTC_OFFSET_MIN } from './config.js';
+import { EVENT, VERSION_LABEL, STORAGE_NS, VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES, FESTIVAL_UTC_OFFSET_MIN } from './config.js';
 import { tr, trStatus, trDrink, LANG, LANGS, setLang, guide } from './i18n.js';
 
 // ---------- Constantes ----------
@@ -87,8 +87,10 @@ function dist(a, b) {
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(x));
 }
-const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* stockage indisponible */ } };
+// Chaque version publiée (Summer, Thaïlande, Dev) a son propre espace de stockage : ff:<ns>...
+const lsKey = (k) => k.replace(/^ff:/, 'ff:' + STORAGE_NS);
+const lsGet = (k) => { try { return JSON.parse(localStorage.getItem(lsKey(k))); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(lsKey(k), JSON.stringify(v)); } catch { /* stockage indisponible */ } };
 
 function getUid() {
   let u = lsGet('ff:uid');
@@ -102,7 +104,7 @@ const S = {
   members: {}, rdvs: {}, meta: {}, ready: { members: false, rdvs: false, meta: false }, server: {},
   startedAt: now(), started: false, sheet: null, newPin: null, delay: 30,
   myPos: null, lastSent: null, centered: false, geoError: null,
-  form: { name: 'TML Thaïlande', pseudo: '', color: null }, mk: {}, pk: {}, newMk: null, map: null
+  form: { name: EVENT.sessionName, pseudo: '', color: null }, mk: {}, pk: {}, newMk: null, map: null
 };
 const root = $('#root');
 
@@ -243,7 +245,7 @@ function readForm() {
 }
 
 // Le code de création est la date du jour (ex. 05/12/2026, 05122026, 5-12-26, 2026-12-05).
-// On accepte la date du téléphone et celle de la veille ou du lendemain (décalage Belgique / Thaïlande).
+// On accepte la date du téléphone et celle de la veille ou du lendemain (décalage horaire selon le pays du téléphone).
 function todayCodes() {
   const out = new Set();
   for (const shift of [-1, 0, 1]) {
@@ -497,7 +499,7 @@ function startApp() {
   rememberSession();
   root.innerHTML = `<div class="app">
     <div class="top">
-      <div style="min-width:0"><div class="title">Friendsfinder</div><button class="meta linkbtn" id="top-meta" data-act="members"></button></div>
+      <div style="min-width:0"><div class="title">Friendsfinder${VERSION_LABEL ? ` <span class="vlabel">${esc(VERSION_LABEL)}</span>` : ''}</div><button class="meta linkbtn" id="top-meta" data-act="members"></button></div>
       <div style="display:flex;gap:8px;align-items:center">
         <button class="iconbtn helpbtn" data-act="guide" aria-label="${tr('guide_aria')}">?</button>
         <button class="iconbtn flagbtn" data-act="langsheet" aria-label="${tr('lang_aria')}">${(LANGS.find((x) => x[0] === LANG) || LANGS[0])[1]}</button>

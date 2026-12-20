@@ -1,8 +1,13 @@
 name: Déploiement GitHub Pages
 
+# Trois versions publiées sur le même site :
+#   /friendsfinder/summer/  TML Summer (belgium)  depuis main
+#   /friendsfinder/thb/     Thaïlande (thailand)  depuis main
+#   /friendsfinder/qa/      Dev/QA (belgium)      depuis la branche dev
+#   /friendsfinder/         redirige vers /summer/ (anciens liens et icônes d'écran d'accueil)
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   workflow_dispatch:
 
 permissions:
@@ -19,15 +24,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+          path: dev
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
+          cache-dependency-path: |
+            main/package-lock.json
+            dev/package-lock.json
+      - name: Summer (main)
+        working-directory: main
+        run: |
+          npm ci
+          VITE_EVENT=belgium npx vite build --outDir ../site/summer
+          cp ../main/deploy/root-redirect.html ../site/index.html
+      - name: Thaïlande (main)
+        working-directory: main
+        run: VITE_EVENT=thailand VITE_LABEL=Thaïlande VITE_STORAGE_NS=thb: npx vite build --outDir ../site/thb
+      - name: QA (dev)
+        working-directory: dev
+        run: |
+          npm ci
+          VITE_EVENT=belgium VITE_LABEL=QA VITE_STORAGE_NS=qa: npx vite build --outDir ../site/qa
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
   deploy:
     needs: build
     runs-on: ubuntu-latest
