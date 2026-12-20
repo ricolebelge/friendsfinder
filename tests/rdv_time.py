@@ -1,4 +1,4 @@
-"""RDV à une heure précise : saisie HH:MM à l'heure de Thaïlande, passage de minuit, téléphone resté à l'heure belge.
+"""RDV à une heure précise : saisie HH:MM à l'heure du festival (Belgique), passage de minuit, téléphone resté à l'heure de Thaïlande.
 Lancer : node tests/mock-server.mjs 8787 & npx vite --port 5173 & python3 tests/rdv_time.py
 """
 import os, re, datetime
@@ -6,14 +6,14 @@ from playwright.sync_api import sync_playwright, expect
 
 OUT = os.path.join(os.path.dirname(__file__), 'out')
 os.makedirs(OUT, exist_ok=True)
-# 11 déc. 2026, 23:30 en Thaïlande (17:30 en Belgique)
-T0 = datetime.datetime(2026, 12, 11, 23, 30, tzinfo=datetime.timezone(datetime.timedelta(hours=7)))
+# 17 juil. 2027, 23:30 en Belgique (04:30 le lendemain en Thaïlande)
+T0 = datetime.datetime(2027, 7, 17, 23, 30, tzinfo=datetime.timezone(datetime.timedelta(hours=2)))
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     c = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True,
-                      permissions=['geolocation'], geolocation={'latitude': 12.9521, 'longitude': 101.0209},
-                      locale='fr-BE', timezone_id='Europe/Brussels')
+                      permissions=['geolocation'], geolocation={'latitude': 51.0885, 'longitude': 4.3825},
+                      locale='fr-BE', timezone_id='Asia/Bangkok')
     pg = c.new_page(); errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     pg.clock.install(time=T0)
@@ -22,8 +22,8 @@ with sync_playwright() as p:
     pg.fill('#f-pseudo', 'Eric')
     pg.fill('#f-code', 'test'); pg.click('[data-act=color][data-v="#4EA8FF"]'); pg.click('[data-act=create]')
     pg.click('.sheet [data-act=close]')
-    expect(pg.locator('#clock')).to_have_text('23:30')  # heure de Thaïlande, pas 17:30
-    print('OK - horloge à l\'heure du festival même sur un téléphone à l\'heure belge')
+    expect(pg.locator('#clock')).to_have_text('23:30')  # heure de Belgique, pas 04:30
+    print('OK - horloge à l\'heure du festival même sur un téléphone à l\'heure thaïlandaise')
 
     # Après minuit : 01:15 = demain
     pg.click('.actions [data-act=newrdv]')

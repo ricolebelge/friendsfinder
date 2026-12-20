@@ -202,3 +202,6 @@ button { cursor: pointer; color: inherit; }
 .goto.arrived .gt-compass { border-color: var(--green); background: #15291f; }
 .goto.arrived .gt-dist { font-size: 20px; color: var(--green); }
 .ff-goal { width: 64px; height: 64px; border-radius: 50%; border: 3px dashed var(--green); background: rgba(61,220,132,0.12); transform: translate(-50%, -50%); }
+
+/* Étiquette de version (QA, Thaïlande) à côté du titre */
+.vlabel { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: #FF5A5F; color: #fff; vertical-align: middle; }

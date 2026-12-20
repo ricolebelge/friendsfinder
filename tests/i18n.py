@@ -17,13 +17,13 @@ os.makedirs(OUT, exist_ok=True)
 def phone(browser, locale, lat, lng):
     return browser.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True,
                                permissions=['geolocation'], geolocation={'latitude': lat, 'longitude': lng},
-                               locale=locale, timezone_id='Asia/Bangkok')
+                               locale=locale, timezone_id='Europe/Brussels')
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    eric = phone(b, 'fr-BE', 12.9521, 101.0209).new_page()
-    fluffy = phone(b, 'en-GB', 12.9530, 101.0225).new_page()
-    patri = phone(b, 'es-ES', 12.9515, 101.0200).new_page()
+    eric = phone(b, 'fr-BE', 51.0885, 4.3825).new_page()
+    fluffy = phone(b, 'en-GB', 51.0894, 4.3841).new_page()
+    patri = phone(b, 'es-ES', 51.0879, 4.3816).new_page()
     errors = []
     for pg in (eric, fluffy, patri):
         pg.on('pageerror', lambda e: errors.append(str(e)))
@@ -110,7 +110,7 @@ with sync_playwright() as p:
     # Changer de session : écran de création avec les sessions récentes
     fluffy.click('#top-meta'); fluffy.click('[data-act=newsession]')
     expect(fluffy.locator('[data-act=homejoin]')).to_contain_text('Join a session')
-    expect(fluffy.locator('[data-act=gosession]')).to_contain_text('TML Thaïlande')
+    expect(fluffy.locator('[data-act=gosession]')).to_contain_text('TML Summer')
     print('OK - changer de session + sessions récentes')
 
     # Coller un lien d'invitation depuis l'écran de création
@@ -123,7 +123,7 @@ with sync_playwright() as p:
 
     # Patri change de téléphone : elle reprend sa place en touchant son nom
     patri.evaluate("window.dispatchEvent(new Event('pagehide'))")
-    patri2 = phone(b, 'es-ES', 12.9515, 101.0200).new_page()
+    patri2 = phone(b, 'es-ES', 51.0879, 4.3816).new_page()
     patri2.on('pageerror', lambda e: errors.append(str(e)))
     patri2.goto(f'{BASE}?s={sid}&{MOCK}')
     patri2.locator('[data-act=claim]', has_text='Patri').click()
@@ -133,7 +133,7 @@ with sync_playwright() as p:
     print('OK - reprendre sa place depuis un autre téléphone (pas de doublon)')
 
     # Session sans activité depuis plus de 24 h : terminée, on peut la rouvrir
-    late_ctx = phone(b, 'fr-BE', 12.95, 101.02)
+    late_ctx = phone(b, 'fr-BE', 51.088, 4.382)
     late = late_ctx.new_page()
     late.on('pageerror', lambda e: errors.append(str(e)))
     late.clock.install(time=__import__('time').time() + 25 * 3600)

@@ -1,6 +1,6 @@
 # Friendsfinder
 
-Appli web installable pour retrouver ses amis en festival (Tomorrowland Thaïlande, Wisdom Valley, 11-13 décembre 2026).
+Appli web installable pour retrouver ses amis en festival (Tomorrowland Belgique, De Schorre à Boom, 16-18 et 23-25 juillet 2027).
 
 - Session par lien d'invitation, pseudo + pastille de couleur, sans compte
 - Carte OpenStreetMap avec la position des amis (zone du festival préchargée hors ligne)
