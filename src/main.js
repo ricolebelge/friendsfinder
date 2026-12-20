@@ -802,7 +802,7 @@ function startGuide(g) {
   setTimeout(() => {
     const t = guideTarget(S.guide); if (!t || !S.map) return;
     S.map.invalidateSize();
-    if (S.myPos) S.map.fitBounds([[t.lat, t.lng], [S.myPos.lat, S.myPos.lng]], { padding: [50, 50], maxZoom: 18 });
+    if (S.myPos) followMap(S.myPos, t);
     else S.map.setView([t.lat, t.lng], 17);
   }, 50);
 }
@@ -815,6 +815,7 @@ function stopGuide(silent) {
   stopCompass();
   if (S.guideLine) { S.guideLine.remove(); S.guideLine = null; }
   if (S.guideMk) { S.guideMk.remove(); S.guideMk = null; }
+  setMapRotation(null);
   if (!silent && S.sheet && S.sheet.type === 'goto') closeSheet();
 }
 
@@ -876,6 +877,8 @@ function updateGuide() {
     else S.guideMk.setLatLng([t.lat, t.lng]);
   } else if (S.guideMk) { S.guideMk.remove(); S.guideMk = null; }
 
+  followMap(me, t);
+
   const box = $('#goto'); if (!box) return;
   const title = $('#gt-title'), sub = $('#gt-sub'), d = $('#gt-dist'), eta = $('#gt-eta'), hint = $('#gt-hint'), arrow = $('#gt-arrow'), dot = $('#gt-dot');
   if (title) title.textContent = tr('go_to', { n: t ? t.name : guideName(g) });
@@ -904,7 +907,54 @@ function updateGuide() {
   const sh = $('.sheet'), app = $('.app');
   if (sh && app && app.style.getPropertyValue('--sheet-h') !== sh.offsetHeight + 'px') {
     app.style.setProperty('--sheet-h', sh.offsetHeight + 'px'); S.map.invalidateSize();
+    S.rotBox = null; followMap(me, t);
   }
+}
+
+// Carte qui suit : centrée sur moi, zoom pour garder la cible à l'écran, et tournée dans le sens
+// de la marche quand le téléphone a une boussole (comme un GPS). Pas de rotation pendant qu'on se place en QA.
+function followMap(me, t) {
+  if (!S.guide || !me) return;
+  const heading = S.heading != null && !S.simPlacing ? S.heading : null;
+  setMapRotation(heading);
+  const wrap = $('.mapwrap'); if (!wrap) return;
+  const r = Math.max(60, Math.min(wrap.clientWidth, wrap.clientHeight) / 2 - 50);
+  let z = S.map.getZoom();
+  if (t) {
+    const m = Math.max(dist(me, t), 20);
+    z = Math.max(12, Math.min(18, Math.floor(Math.log2(156543.03 * Math.cos(me.lat * Math.PI / 180) * r / m))));
+  }
+  const c = S.map.getCenter();
+  if (z !== S.map.getZoom() || dist(c, me) > 2) S.map.setView([me.lat, me.lng], z, { animate: false });
+}
+
+// Rotation : le conteneur de la carte est agrandi à la diagonale (pas de coins vides) puis tourné ;
+// les étiquettes sont contre-tournées pour rester lisibles. null = nord en haut.
+function setMapRotation(heading) {
+  const el = $('#map'), wrap = $('.mapwrap'); if (!el || !wrap) return;
+  if (heading == null) {
+    if (!S.rotOn) return;
+    S.rotOn = false; S.rotBox = null; S.mapRot = null;
+    wrap.classList.remove('rot');
+    el.style.cssText = '';
+    if (S.map) { S.map.invalidateSize({ pan: false }); S.map.dragging.enable(); }
+    return;
+  }
+  const w = wrap.clientWidth, h = wrap.clientHeight, key = w + 'x' + h;
+  if (!S.rotOn || S.rotBox !== key) {
+    // Moi aux deux tiers vers le bas (comme un GPS) : on voit plus de chemin devant.
+    const cy = h * 0.66, d = Math.ceil(2 * Math.sqrt((w / 2) ** 2 + cy ** 2));
+    Object.assign(el.style, { inset: 'auto', width: d + 'px', height: d + 'px', left: (w - d) / 2 + 'px', top: cy - d / 2 + 'px' });
+    wrap.classList.add('rot');
+    S.rotOn = true; S.rotBox = key;
+    S.map.invalidateSize({ pan: false });
+    S.map.dragging.disable();
+  }
+  // Rotation continue (pas de tour complet entre 359° et 0°).
+  const want = -heading, cur = S.mapRot == null ? want : S.mapRot;
+  S.mapRot = cur + ((((want - cur) % 360) + 540) % 360) - 180;
+  el.style.transform = `rotate(${S.mapRot}deg)`;
+  el.style.setProperty('--unrot', -S.mapRot + 'deg');
 }
 
 function gotoSheet() {
@@ -952,6 +1002,7 @@ function setSimPos(p) {
   lsSet('ff:simpos', p);
   // Le guidage en cours repart sur la bonne source (simulée ou vrai GPS).
   if (S.guideWatch != null) { geo.clearWatch(S.guideWatch); S.guideWatch = null; watchGuidePos(); }
+  updateGuide();
   if (p) { geo.getCurrentPosition((x) => { onPos(x); sendPos(); }); } else locateOnce();
   renderSim();
 }
@@ -1145,7 +1196,7 @@ document.addEventListener('click', (e) => {
     case 'share': shareInvite(); break;
     case 'copy': copyInvite(); break;
     case 'close': closeSheet(); break;
-    case 'sim': S.simPlacing = !S.simPlacing; renderSim(); break;
+    case 'sim': S.simPlacing = !S.simPlacing; renderSim(); updateGuide(); break;
     case 'simoff': setSimPos(null); break;
     case 'goto': startGuide({ kind: b.dataset.k || 'group', id: v }); break;
     case 'stopguide': stopGuide(); break;

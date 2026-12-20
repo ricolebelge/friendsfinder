@@ -210,3 +210,7 @@ button { cursor: pointer; color: inherit; }
 .simbtn { position: absolute; z-index: 500; left: 10px; top: 10px; font-size: 20px; }
 .simbtn.on { border-color: var(--yellow); background: #3a3215; }
 .simbanner { top: 62px; left: 10px; transform: none; border: 1px solid var(--yellow); }
+
+/* Guidage : carte tournée dans le sens de la marche */
+.mapwrap.rot #map { transition: transform 0.25s ease-out; }
+.mapwrap.rot .ff-friend, .mapwrap.rot .ff-place, .mapwrap.rot .ff-hot { rotate: var(--unrot, 0deg); transform-origin: 0 0; }

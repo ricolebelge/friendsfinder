@@ -74,6 +74,19 @@ with sync_playwright() as p:
     rot = adri.evaluate('window.__ff.S.guideRot')
     assert abs(((rot % 360) + 360) % 360) < 5 or abs(((rot % 360) + 360) % 360 - 360) < 5, rot
     expect(adri.locator('#gt-hint')).to_contain_text('Tiens le téléphone')
+    # La carte tourne dans le sens de la marche et reste centrée sur Adri
+    expect(adri.locator('.mapwrap.rot')).to_have_count(1)
+    tr_ = adri.evaluate("document.getElementById('map').style.transform")
+    assert tr_ in ('rotate(-180deg)', 'rotate(180deg)'), tr_
+    c = adri.evaluate("(() => { const S = window.__ff.S, c = S.map.getCenter(); return [c.lat - S.myPos.lat, c.lng - S.myPos.lng]; })()")
+    assert abs(c[0]) < 1e-4 and abs(c[1]) < 1e-4, c
+    adri.wait_for_timeout(400)
+    # la cible reste dans la partie visible de la carte (au-dessus du panneau)
+    pos = adri.evaluate("(() => { const S = window.__ff.S, l = S.guideLine.getLatLngs()[1]; return S.map.latLngToContainerPoint(l); })()")
+    tgt = adri.locator('.leaflet-overlay-pane path').bounding_box()
+    wrap = adri.locator('.mapwrap').bounding_box()
+    assert tgt['y'] >= wrap['y'] - 2 and tgt['y'] + tgt['height'] <= wrap['y'] + wrap['height'] + 2, (tgt, wrap)
+
     adri.screenshot(path=f'{OUT}/guide-fleche.png')
 
     # Adri avance : la distance se met à jour toute seule (GPS suivi pendant le guidage)
@@ -86,6 +99,8 @@ with sync_playwright() as p:
     adri.click('[data-act=stopguide]')
     expect(adri.locator('.sheet')).to_have_count(0)
     expect(adri.locator('.leaflet-overlay-pane path')).to_have_count(0)
+    expect(adri.locator('.mapwrap.rot')).to_have_count(0)
+    assert adri.evaluate("document.getElementById('map').style.transform") == ''
     assert adri.evaluate('window.__ff.S.guideWatch') is None
 
     # Toucher la pastille d'un ami : guidage vers lui ; Fluffy est prévenu, Eric non
