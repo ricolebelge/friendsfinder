@@ -46,7 +46,8 @@ jobs:
           cp ../main/deploy/root-redirect.html ../site/index.html
       - name: Thaïlande (main)
         working-directory: main
-        run: VITE_EVENT=thailand VITE_LABEL=Thaïlande VITE_STORAGE_NS=thb: npx vite build --outDir ../site/thb
+        run: |
+          VITE_EVENT=thailand VITE_LABEL=Thaïlande VITE_STORAGE_NS=thb: npx vite build --outDir ../site/thb
       - name: QA (dev)
         working-directory: dev
         run: |
