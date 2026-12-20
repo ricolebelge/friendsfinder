@@ -182,3 +182,23 @@ button { cursor: pointer; color: inherit; }
 
 .tban.home { border-color: #4EA8FF; }
 .tban.home .go { color: #4EA8FF; }
+
+/* Me guider */
+.app.placing #gobanner { display: none; }
+.tban.go { padding: 0; border-color: var(--green); background: #15291f; overflow: hidden; }
+.tban.go .tban-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 8px 4px 8px 12px; background: none; border: none; text-align: left; }
+.tban.go .tban-x { flex: 0 0 40px; align-self: stretch; background: none; border: none; border-left: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+.gt-mini { font-size: 20px; flex: none; }
+.gobtn { color: var(--text); font-size: 18px; }
+.goto { display: flex; flex-direction: column; gap: 10px; }
+.gt-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gt-head .d { width: 16px; height: 16px; border-radius: 50%; flex: none; }
+.gt-head h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt-main { display: flex; align-items: center; gap: 16px; }
+.gt-compass { width: 104px; height: 104px; flex: none; border-radius: 50%; background: var(--surface); border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; color: var(--green); }
+#gt-arrow { transition: transform 0.25s ease-out; }
+.gt-dist { font-size: 34px; font-weight: 800; line-height: 1.1; }
+.goto.nodir #gt-arrow { opacity: 0.2; }
+.goto.arrived .gt-compass { border-color: var(--green); background: #15291f; }
+.goto.arrived .gt-dist { font-size: 20px; color: var(--green); }
+.ff-goal { width: 64px; height: 64px; border-radius: 50%; border: 3px dashed var(--green); background: rgba(61,220,132,0.12); transform: translate(-50%, -50%); }

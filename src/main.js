@@ -388,7 +388,7 @@ function onData(coll, docs, fromCache) {
   if (coll === 'members') detectMembers(prev, docs);
   if (coll === 'rdvs') detectRdvs(prev, docs);
   if (coll === 'meta') detectMeta(prev, docs);
-  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderHomeBanner();
+  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderGoBanner(); updateGuide();
   if (coll === 'meta' && S.sheet && S.sheet.type === 'sos' && !sosActive()) S.sheet = null;
   if (coll === 'meta' && S.sheet && S.sheet.type === 'tournee' && prev.tournee && !prev.tournee.closed && !tourneeView()) S.sheet = null;
   if (S.sheet && ['rdv', 'tournee', 'sos', 'places', 'home'].includes(S.sheet.type)) renderSheet();
@@ -454,12 +454,15 @@ function detectRdvs(prev, docs) {
 
 function detectMeta(prev, docs) {
   const ping = docs.ping;
-  if (ping && ping.by !== S.uid && ping.at > now() - RULES.pingTtlMin * MIN) {
+  // ping.seek : quelqu'un se fait guider vers moi (for = mon uid) ou vers le groupe (for = null), relancé toutes les 2 min.
+  if (ping && ping.by !== S.uid && ping.at > now() - RULES.pingTtlMin * MIN && (!ping.for || ping.for === S.uid)) {
     const key = 'ff:ping:' + S.sid;
     if ((lsGet(key) || 0) < ping.at) {
       lsSet(key, ping.at);
       locateOnce();
-      toast(tr('t_ping', { n: ping.byName }), { color: ping.byColor });
+      const skey = 'ff:seek:' + S.sid;
+      if (!ping.seek) toast(tr('t_ping', { n: ping.byName }), { color: ping.byColor });
+      else if (lsGet(skey) !== ping.seek) { lsSet(skey, ping.seek); toast(tr(ping.for ? 't_seek' : 't_seek_group', { n: ping.byName }), { color: ping.byColor }); }
     }
   }
   const sos = docs.sos, ps = prev.sos || {};
@@ -509,6 +512,7 @@ function startApp() {
     <div id="sosbanner"></div>
     <div id="tbanner"></div>
     <div id="homebanner"></div>
+    <div id="gobanner"></div>
     <div class="mapwrap">
       <div id="map"></div>
       <div class="mapbanner hidden" id="banner">${tr('banner_pin')}</div>
@@ -525,7 +529,7 @@ function startApp() {
   <div class="toasts" id="toasts"></div>
   <div id="sheet-root"></div>`;
   initMap();
-  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderNet();
+  renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderGoBanner(); renderNet();
   renderSync();
   if (!('geolocation' in navigator)) { S.geoError = tr('geo_unavailable'); renderNet(); }
   locateOnce().then(() => { S.lastSync = now(); renderSync(); });
@@ -534,8 +538,11 @@ function startApp() {
   addEventListener('online', renderNet);
   addEventListener('offline', renderNet);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) presence(false);
-    else sync();
+    if (document.hidden) {
+      presence(false);
+      // GPS du guidage coupé en arrière-plan, relancé au retour.
+      if (S.guideWatch != null) { navigator.geolocation.clearWatch(S.guideWatch); S.guideWatch = null; }
+    } else { sync(); if (S.guide) watchGuidePos(); }
   });
   addEventListener('pagehide', () => presence(false));
   presence(true);
@@ -617,7 +624,7 @@ function renderNet() {
 function tick() {
   if (S.ended) return;
   if (S.sheet && S.sheet.type === 'new') { const t = $('#new-time'); if (t) t.textContent = when(newRdvTime()); }
-  renderTop(); renderTiles(); renderMarkers(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderSync();
+  renderTop(); renderTiles(); renderMarkers(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderGoBanner(); renderSync(); updateGuide();
   cleanup();
 }
 
@@ -668,7 +675,11 @@ function renderMarkers() {
     const lowBat = !isMe && m.bat != null && m.bat <= LOW_BAT && !m.chg ? ` · <span class="lowbat">${m.bat} %</span>` : '';
     const label = `${isMe ? tr('me') : esc(m.pseudo) + ' · ' + (on ? '' : tr('offline_short') + ' · ') + ago(pos.posAt)}${status ? ' · ' + emo(status) : ''}${lowBat}`;
     const html = `<div class="ff-friend ${isMe ? 'me' : ''} ${stale ? 'stale' : ''} ${status === HELP ? 'help' : ''}"><div class="dot" style="background:${esc(m.color)}"></div><div class="lbl">${label}</div></div>`;
-    if (!S.mk[id]) S.mk[id] = L.marker([pos.lat, pos.lng], { icon: icon(html), zIndexOffset: isMe ? 1000 : 0, keyboard: false }).addTo(S.map);
+    if (!S.mk[id]) {
+      S.mk[id] = L.marker([pos.lat, pos.lng], { icon: icon(html), zIndexOffset: isMe ? 1000 : 0, keyboard: false }).addTo(S.map);
+      // Toucher la pastille d'un ami : guidage vers lui (sauf pendant la pose d'un pin).
+      if (!isMe) S.mk[id].on('click', () => { if (!isPlacing()) startGuide({ kind: 'member', id }); });
+    }
     else { S.mk[id].setLatLng([pos.lat, pos.lng]); if (S.mk[id]._ffHtml !== html) S.mk[id].setIcon(icon(html)); }
     S.mk[id]._ffHtml = html;
   }
@@ -717,6 +728,203 @@ function focusMember(id) {
   if (m && m.lat != null) S.map.setView([m.lat, m.lng], 17);
 }
 
+// ---------- Me guider ----------
+// Flèche + distance vers un ami, le groupe, un RDV, un lieu ou un SOS. Pendant le guidage (et seulement là),
+// le GPS reste allumé, ma position part toutes les 30 s et celles des amis sont relues : on suit un point qui bouge.
+const GO = { arriveM: 25, groupRadiusM: 150, groupMaxAgeMin: 60, farM: 200, sendEveryMs: 30 * 1000, refreshEveryMs: 30 * 1000, pingEveryMs: 2 * MIN, walkMPerMin: 60 };
+function bearing(a, b) {
+  const r = Math.PI / 180;
+  const y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
+  const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+const fmtDist = (m) => (m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m / 1000).toFixed(1).replace('.', LANG === 'en' ? '.' : ',') + ' km');
+
+// Le groupe = le plus grand paquet d'amis à moins de 150 m les uns des autres (positions de moins d'1 h).
+function groupTarget() {
+  const pts = Object.entries(S.members)
+    .filter(([id, m]) => id !== S.uid && m.lat != null && m.posAt > now() - GO.groupMaxAgeMin * MIN && !homeActive(m))
+    .map(([id, m]) => ({ id, lat: m.lat, lng: m.lng, at: m.posAt }));
+  let best = null;
+  for (const a of pts) {
+    const near = pts.filter((b) => dist(a, b) <= GO.groupRadiusM);
+    const at = Math.max(...near.map((p) => p.at));
+    if (!best || near.length > best.near.length || (near.length === best.near.length && at > best.at)) best = { near, at };
+  }
+  if (!best) return null;
+  const n = best.near.length;
+  return {
+    lat: best.near.reduce((s, p) => s + p.lat, 0) / n, lng: best.near.reduce((s, p) => s + p.lng, 0) / n,
+    at: best.at, n, ids: best.near.map((p) => p.id), name: tr('go_group', n), color: 'var(--green)', hex: '#3DDC84'
+  };
+}
+
+function guideTarget(g) {
+  if (!g) return null;
+  if (g.kind === 'group') return groupTarget();
+  if (g.kind === 'member') {
+    const m = S.members[g.id];
+    return m && m.lat != null ? { lat: m.lat, lng: m.lng, at: m.posAt, name: m.pseudo, color: m.color, hex: m.color } : null;
+  }
+  if (g.kind === 'rdv') {
+    const list = activeRdvs(), i = list.findIndex((r) => r.id === g.id), r = list[i];
+    return r ? { lat: r.lat, lng: r.lng, fixed: true, name: r.repere || tr('go_rdv', { h: hhmm(r.at) }), color: rk(i).hex, hex: rk(i).hex } : null;
+  }
+  if (g.kind === 'place') {
+    const pl = (S.meta.places || {})[g.id], lab = (PLACES.find((x) => x[0] === g.id) || [])[1];
+    return pl && pl.lat != null ? { lat: pl.lat, lng: pl.lng, fixed: true, name: lab, color: 'var(--text)', hex: '#F2F2F5' } : null;
+  }
+  if (g.kind === 'sos') {
+    const a = sosActive(); if (!a) return null;
+    const p = sosPos(a);
+    return p.lat != null ? { lat: p.lat, lng: p.lng, at: p.posAt || a.at, name: tr('go_sos', { n: a.byName }), color: 'var(--red)', hex: '#FF5A5F' } : null;
+  }
+  return null;
+}
+const guideName = (g) => (g.kind === 'member' ? ((S.members[g.id] || {}).pseudo || '?') : g.kind === 'group' ? tr('go_group_short') : '?');
+const isGuiding = () => !!(S.sheet && S.sheet.type === 'goto');
+
+function startGuide(g) {
+  stopGuide(true);
+  S.guide = { ...g, startedAt: now(), arrived: false };
+  openSheet({ type: 'goto' });
+  startCompass();
+  watchGuidePos();
+  // Les amis ciblés renvoient leur position tout de suite (ceux qui ont l'appli ouverte), puis toutes les 2 min.
+  if (g.kind === 'member' || g.kind === 'group') seekPing();
+  S.guideTimer = setInterval(guideTick, 5000);
+  // Cadrage après le passage en mode carte + panneau (la carte a rétréci).
+  setTimeout(() => {
+    const t = guideTarget(S.guide); if (!t || !S.map) return;
+    S.map.invalidateSize();
+    if (S.myPos) S.map.fitBounds([[t.lat, t.lng], [S.myPos.lat, S.myPos.lng]], { padding: [50, 50], maxZoom: 18 });
+    else S.map.setView([t.lat, t.lng], 17);
+  }, 50);
+}
+
+function stopGuide(silent) {
+  if (!S.guide) return;
+  S.guide = null;
+  clearInterval(S.guideTimer); S.guideTimer = null;
+  if (S.guideWatch != null) { navigator.geolocation.clearWatch(S.guideWatch); S.guideWatch = null; }
+  stopCompass();
+  if (S.guideLine) { S.guideLine.remove(); S.guideLine = null; }
+  if (S.guideMk) { S.guideMk.remove(); S.guideMk = null; }
+  if (!silent && S.sheet && S.sheet.type === 'goto') closeSheet();
+}
+
+function seekPing() {
+  const g = S.guide; if (!g || !S.store) return;
+  S.guide.pingedAt = now();
+  S.guide.seekId = S.guide.seekId || rid(8);
+  S.store.set('meta', 'ping', { by: S.uid, byName: S.me.pseudo, byColor: S.me.color, at: now(), seek: S.guide.seekId, for: g.kind === 'member' ? g.id : null }, false);
+}
+
+function guideTick() {
+  const g = S.guide; if (!g || document.hidden) return;
+  if (!S.guideRefreshAt || now() - S.guideRefreshAt >= GO.refreshEveryMs) { S.guideRefreshAt = now(); S.store.refresh().catch(() => {}); }
+  if (!g.arrived && (g.kind === 'member' || g.kind === 'group') && now() - (g.pingedAt || 0) >= GO.pingEveryMs) seekPing();
+  updateGuide();
+}
+
+function watchGuidePos() {
+  if (!('geolocation' in navigator) || S.guideWatch != null) return;
+  S.guideWatch = navigator.geolocation.watchPosition((p) => {
+    onPos(p);
+    if (!S.lastSent || now() - S.lastSent.t >= GO.sendEveryMs) sendPos();
+  }, onGeoErr, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+}
+
+// Boussole : iPhone donne webkitCompassHeading (après autorisation), Android l'orientation absolue (alpha).
+function onOrient(e) {
+  let h = null;
+  if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+  else if (e.absolute && e.alpha != null) h = 360 - e.alpha;
+  if (h == null) return;
+  const scr = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+  S.heading = (h + scr + 360) % 360;
+  if (!S.headingRaf) S.headingRaf = requestAnimationFrame(() => { S.headingRaf = null; updateGuide(); });
+}
+const ORIENT_EVT = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+function startCompass() {
+  S.heading = null;
+  const DOE = window.DeviceOrientationEvent;
+  if (!DOE) return;
+  addEventListener(ORIENT_EVT, onOrient);
+  // iPhone : sans cette autorisation (demandée pendant le tap), aucun événement n'arrive et la flèche suit la carte.
+  if (typeof DOE.requestPermission === 'function') DOE.requestPermission().catch(() => {});
+}
+function stopCompass() { removeEventListener(ORIENT_EVT, onOrient); S.heading = null; }
+
+function updateGuide() {
+  const g = S.guide; if (!g || !S.map) return;
+  const t = guideTarget(g);
+  const me = S.myPos;
+  const pts = t && me ? [[me.lat, me.lng], [t.lat, t.lng]] : null;
+  if (pts) {
+    if (!S.guideLine) S.guideLine = L.polyline(pts, { color: t.hex, weight: 4, dashArray: '8 8', opacity: 0.9, interactive: false }).addTo(S.map);
+    else S.guideLine.setLatLngs(pts).setStyle({ color: t.hex });
+  } else if (S.guideLine) { S.guideLine.remove(); S.guideLine = null; }
+  if (t && g.kind === 'group') {
+    const html = '<div class="ff-goal"></div>';
+    if (!S.guideMk) S.guideMk = L.marker([t.lat, t.lng], { icon: icon(html), interactive: false, zIndexOffset: -100 }).addTo(S.map);
+    else S.guideMk.setLatLng([t.lat, t.lng]);
+  } else if (S.guideMk) { S.guideMk.remove(); S.guideMk = null; }
+
+  const box = $('#goto'); if (!box) return;
+  const title = $('#gt-title'), sub = $('#gt-sub'), d = $('#gt-dist'), eta = $('#gt-eta'), hint = $('#gt-hint'), arrow = $('#gt-arrow'), dot = $('#gt-dot');
+  if (title) title.textContent = tr('go_to', { n: t ? t.name : guideName(g) });
+  if (dot) dot.style.background = t ? t.color : 'var(--muted)';
+  if (!t) {
+    sub.textContent = g.kind === 'group' ? tr('go_no_group') : tr('go_no_target', { n: guideName(g) });
+    d.textContent = '–'; eta.textContent = ''; box.classList.add('nodir'); return;
+  }
+  sub.textContent = t.fixed ? tr('go_fixed') : tr('go_pos_age', { a: now() - (t.at || 0) < MIN ? tr('lt1') : ago(t.at) }) + ' · ' + tr('go_live');
+  if (!me) { d.textContent = '–'; eta.textContent = tr('go_wait_me'); box.classList.add('nodir'); return; }
+  const m = dist(me, t);
+  const arrived = m <= Math.max(GO.arriveM, Math.min(me.acc || 0, 60));
+  if (arrived && !g.arrived) { g.arrived = true; if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+  if (!arrived) g.arrived = false;
+  box.classList.toggle('arrived', arrived);
+  box.classList.remove('nodir');
+  d.textContent = arrived ? tr('go_arrived') : fmtDist(m);
+  eta.textContent = arrived ? '' : tr('go_eta', { m: Math.max(1, Math.round(m / GO.walkMPerMin)) });
+  hint.textContent = S.heading != null ? tr('go_hint') : tr('go_hint_nocompass');
+  // Rotation continue (pas de tour complet quand on passe de 359° à 0°).
+  const want = bearing(me, t) - (S.heading != null ? S.heading : 0);
+  const cur = S.guideRot == null ? want : S.guideRot;
+  S.guideRot = cur + ((((want - cur) % 360) + 540) % 360) - 180;
+  arrow.style.transform = `rotate(${S.guideRot}deg)`;
+  // Le texte peut changer de hauteur (arrivée, boussole) : la carte s'arrête toujours au-dessus du panneau.
+  const sh = $('.sheet'), app = $('.app');
+  if (sh && app && app.style.getPropertyValue('--sheet-h') !== sh.offsetHeight + 'px') {
+    app.style.setProperty('--sheet-h', sh.offsetHeight + 'px'); S.map.invalidateSize();
+  }
+}
+
+function gotoSheet() {
+  return `<div id="goto" class="goto">
+      <div class="gt-head"><span class="d" id="gt-dot"></span><h2 id="gt-title"></h2></div>
+      <p class="note" id="gt-sub" style="margin:0"></p>
+      <div class="gt-main">
+        <div class="gt-compass"><svg id="gt-arrow" width="92" height="92" viewBox="0 0 100 100" aria-hidden="true"><path d="M50 6 L78 86 L50 70 L22 86 Z" fill="currentColor"/></svg></div>
+        <div style="min-width:0"><div class="gt-dist" id="gt-dist">–</div><div class="note" id="gt-eta" style="margin:0"></div></div>
+      </div>
+      <p class="note" id="gt-hint" style="margin:0"></p>
+      <button class="btn small ghost" data-act="stopguide">${tr('go_stop')}</button></div>`;
+}
+
+// Bandeau « Le groupe est à 420 m » : quand je suis loin d'au moins 2 amis réunis. Masquable 30 min.
+function renderGoBanner() {
+  const el = $('#gobanner'); if (!el) return;
+  const t = S.myPos && !S.guide ? groupTarget() : null;
+  const hidden = (lsGet('ff:gohide:' + S.sid) || 0) > now() - 30 * MIN;
+  if (!t || t.n < 2 || hidden || dist(S.myPos, t) < GO.farM) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="tban go"><button class="tban-main" data-act="goto" data-v="group"><span class="gt-mini">🧭</span>
+    <span class="tx"><b>${tr('go_banner', { d: fmtDist(dist(S.myPos, t)) })}</b><span>${tr('go_banner_sub', t.n)}</span></span>
+    <span class="go">${tr('go_banner_btn')}</span></button><button class="tban-x" data-act="gohide" aria-label="${tr('go_hide')}">✕</button></div>`;
+}
+
 // ---------- Position ----------
 // Position prise une seule fois (le GPS s'éteint ensuite), puis envoyée. Sans position : présence seule.
 function locateOnce() {
@@ -745,7 +953,7 @@ function onPos(p) {
     S.centered = true;
     if (dist(S.myPos, VENUE) > 3000) S.map.setView([S.myPos.lat, S.myPos.lng], 16);
   }
-  renderMarkers(); renderNet();
+  renderMarkers(); renderNet(); renderGoBanner(); updateGuide();
 }
 
 // Batterie : envoyée avec la présence et la position, sans écriture en plus.
@@ -899,6 +1107,9 @@ document.addEventListener('click', (e) => {
     case 'share': shareInvite(); break;
     case 'copy': copyInvite(); break;
     case 'close': closeSheet(); break;
+    case 'goto': startGuide({ kind: b.dataset.k || 'group', id: v }); break;
+    case 'stopguide': stopGuide(); break;
+    case 'gohide': lsSet('ff:gohide:' + S.sid, now()); renderGoBanner(); break;
   }
 });
 
@@ -1128,8 +1339,8 @@ async function copyInvite() {
 }
 
 // ---------- Feuilles ----------
-function openSheet(s) { if (s.type === 'tournee' && (!S.sheet || S.sheet.type !== 'tournee')) { S.drinkCat = null; S.spirit = null; } S.sheet = s; renderSheet(); }
-function closeSheet() { S.sheet = null; renderSheet(); renderNewPin(); }
+function openSheet(s) { if (S.guide && s.type !== 'goto') stopGuide(true); if (s.type === 'tournee' && (!S.sheet || S.sheet.type !== 'tournee')) { S.drinkCat = null; S.spirit = null; } S.sheet = s; renderSheet(); }
+function closeSheet() { if (S.guide) stopGuide(true); S.sheet = null; renderSheet(); renderNewPin(); }
 
 function renderSheet() {
   const rootEl = $('#sheet-root'); if (!rootEl) return;
@@ -1137,7 +1348,7 @@ function renderSheet() {
   const banner = $('#banner'); if (banner) banner.classList.toggle('hidden', !(s && s.type === 'new'));
   // Pose d'un RDV : on masque tout sauf la carte pour qu'elle reste visible au-dessus du panneau, même sur petit écran.
   const app = $('.app');
-  const placing = isPlacing();
+  const placing = isPlacing() || isGuiding();
   if (app && app.classList.contains('placing') !== placing) {
     app.classList.toggle('placing', placing);
     if (S.map) setTimeout(() => {
@@ -1175,12 +1386,13 @@ function renderSheet() {
         const batTxt = bat != null ? `<span class="${bat <= LOW_BAT && !(isMe ? batFields() : m).chg ? 'lowbat' : ''}">${tr('bat_label', { p: bat })}${(isMe ? batFields() : m).chg ? ' · ' + tr('charging') : ''}</span>` : '';
         const pres = on ? tr('online_now') : (seenAt(m) ? tr('offline_seen', { a: now() - seenAt(m) < MIN ? tr('lt1') : ago(seenAt(m)) }) : tr('offline_short'));
         const can = !isMe && m.lat != null;
+        const go = can ? `<button class="rmbtn gobtn" data-act="goto" data-k="member" data-v="${esc(uid)}" aria-label="${tr('go_btn')} : ${esc(m.pseudo)}">🧭</button>` : '';
         const rm = !isMe && isAdmin() ? `<button class="rmbtn" data-act="rmmember" data-v="${uid}" aria-label="${tr('remove_member')} ${esc(m.pseudo)}">✕</button>` : '';
         return `<div class="li-wrap"><button class="li" ${can ? `data-act="focus" data-v="${uid}"` : 'disabled'} style="border:none;color:inherit;text-align:left;width:100%"><span class="d" style="background:${esc(m.color)}"></span>
           <span class="n" style="display:flex;flex-direction:column;gap:2px">${esc(isMe ? tr('me') : m.pseudo)}${status ? ' · ' + emo(status) + ' ' + esc(trStatus(status)) : ''}<span class="note" style="font-weight:400">${esc(pos)}${batTxt ? ' · ' + batTxt : ''}</span></span>
-          <span class="v pres ${on ? 'on' : ''}">${esc(pres)}</span></button>${rm}</div>`;
+          <span class="v pres ${on ? 'on' : ''}">${esc(pres)}</span></button>${go}${rm}</div>`;
       }).join('');
-    body = `<h2>${tr('members_title')}</h2><div class="list">${rows}</div>
+    body = `<h2>${tr('members_title')}</h2>${groupTarget() ? `<button class="btn small green" data-act="goto" data-k="group">${tr('go_group_btn')}</button>` : ''}<div class="list">${rows}</div>
       <p class="note">${tr('never_pos_note')}</p>
       <button class="btn small ghost" data-act="newsession">${tr('change_session')}</button>
       ${isAdmin() ? `<button class="btn small ghost" style="color:var(--red);border-color:var(--red)" data-act="closesession">${tr('close_session')}</button>` : ''}
@@ -1218,7 +1430,7 @@ function renderSheet() {
       return `<div class="placebox compact"><div style="display:flex;align-items:center;gap:8px"><span class="pl-letter">${letter}</span><b style="flex:1">${label}</b>
           <span class="note" style="margin:0">${saved ? tr('saved_by', { n: esc(pl.by === S.uid ? tr('me_lc') : pl.byName), h: hhmm(pl.at) }) : tr('not_saved')}</span></div>
         <div class="row" style="margin-top:8px"><button class="btn small ${saved ? 'ghost' : ''}" data-act="saveplace" data-v="${kind}">${saved ? tr('replace_pin') : tr('save_pin')}</button>
-        ${saved ? `<button class="btn small ghost" data-act="showplace" data-v="${kind}">${tr('see')}</button><a class="btn small ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${directions(pl)}" target="_blank" rel="noopener">${tr('walk_there')}</a><button class="btn small ghost" data-act="delplace" data-v="${kind}" aria-label="${tr('delete')}">✕</button>` : ''}</div></div>`;
+        ${saved ? `<button class="btn small ghost" data-act="goto" data-k="place" data-v="${kind}" aria-label="${tr('go_btn')}">🧭</button><button class="btn small ghost" data-act="showplace" data-v="${kind}">${tr('see')}</button><a class="btn small ghost" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${directions(pl)}" target="_blank" rel="noopener">${tr('walk_there')}</a><button class="btn small ghost" data-act="delplace" data-v="${kind}" aria-label="${tr('delete')}">✕</button>` : ''}</div></div>`;
     }).join('');
     body = `<h2>${tr('taxi_btn')}</h2><p class="note" style="margin:0">${tr('places_pin_note')}</p>
       ${blocks}<button class="btn small ghost" data-act="close">${tr('close')}</button>`;
@@ -1244,12 +1456,16 @@ function renderSheet() {
         <button class="btn small ghost" data-act="close">${tr('close')}</button>`
       : `<div><h2 style="color:var(--red)">${tr('sos_from', { n: esc(a.byName) })}</h2><p class="note">${tr('sos_from_note', { a: now() - a.at < MIN ? tr('lt1') : ago(a.at) })}</p></div>
         <div class="row"><button class="btn ${mine === 'come' ? 'green' : 'ghost'}" data-act="sosreply" data-v="come">${tr('im_coming')}</button><button class="btn ${mine === 'cant' ? '' : 'ghost'}" data-act="sosreply" data-v="cant">${tr('cant_come')}</button></div>
-        <button class="btn small ghost" data-act="showsos">${tr('see_map')}</button>
+        <div class="row"><button class="btn small" data-act="goto" data-k="sos">${tr('go_btn')}</button><button class="btn small ghost" data-act="showsos">${tr('see_map')}</button></div>
         <div class="list">${rows}</div>
         <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'help') {
     body = `<h2>${tr('sos_q')}</h2><p class="note">${tr('sos_q_note')}</p>
       <button class="btn red" data-act="helpok">${tr('send_sos')}</button><button class="btn small ghost" data-act="close">${tr('cancel')}</button>`;
+  } else if (s.type === 'goto') {
+    if (!S.guide) { S.sheet = null; rootEl.innerHTML = ''; return; }
+    mask = false;
+    body = gotoSheet();
   } else if (s.type === 'new') {
     mask = false;
     const t = newRdvTime();
@@ -1276,7 +1492,7 @@ function renderSheet() {
       <p class="note">${esc(r.repere || tr('no_landmark'))} · ${esc(tr('proposed_by', { n: r.by === S.uid ? tr('me_lc') : r.byName }))}</p></div>
       <div class="chips three">${ANSWERS.map(([k, l, c]) => `<button class="chip ${c} ${mine === k ? 'on' : ''}" data-act="answer" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="list">${rows || `<p class="note">${tr('nobody_answered')}</p>`}</div>
-      <div class="row"><button class="btn small ghost" data-act="showrdv">${tr('see_map')}</button>${r.by === S.uid ? `<button class="btn small red" data-act="delrdv">${tr('delete')}</button>` : ''}</div>
+      <div class="row"><button class="btn small" data-act="goto" data-k="rdv" data-v="${esc(r.id)}">${tr('go_btn')}</button><button class="btn small ghost" data-act="showrdv">${tr('see_map')}</button>${r.by === S.uid ? `<button class="btn small red" data-act="delrdv">${tr('delete')}</button>` : ''}</div>
       <button class="btn small ghost" data-act="close">${tr('close')}</button>`;
   } else if (s.type === 'tournee') {
     const v = tourneeView();
@@ -1315,7 +1531,8 @@ function renderSheet() {
   }
   const keep = $('#repere') ? $('#repere').value : null;
   rootEl.innerHTML = `${mask ? '<div class="sheet-back" data-act="close"></div>' : ''}<div class="sheet ${mask ? '' : 'nomask'}" role="dialog">${body}</div>`;
-  if (isPlacing()) {
+  if (s.type === 'goto') updateGuide(); // textes remplis avant de mesurer la hauteur du panneau
+  if (placing) {
     const sh = $('.sheet'), app = $('.app');
     if (sh && app) { app.style.setProperty('--sheet-h', sh.offsetHeight + 'px'); setTimeout(() => S.map && S.map.invalidateSize(), 0); }
   }
