@@ -11,7 +11,7 @@ export const firebaseConfig = {
 };
 
 // Événements : chaque festival garde sa configuration pour les prochaines éditions.
-// Pour changer d'événement, il suffit de changer ACTIVE_EVENT.
+// L'événement est choisi à la construction (VITE_EVENT), par défaut belgium.
 // Toutes les heures affichées et saisies le sont à l'heure du festival (utcOffsetMin),
 // même si un téléphone est resté à l'heure d'un autre pays.
 export const EVENTS = {
@@ -34,8 +34,17 @@ export const EVENTS = {
   }
 };
 
-export const ACTIVE_EVENT = 'belgium';
+// Versions publiées (voir .github/workflows/deploy.yml) :
+//   /friendsfinder/summer/  TML Summer (belgium), branche main
+//   /friendsfinder/thb/     Thaïlande (thailand), branche main
+//   /friendsfinder/qa/      Dev/QA (belgium), branche dev
+// VITE_LABEL s'affiche à côté du titre (ex. « QA ») ; VITE_STORAGE_NS sépare le
+// stockage du téléphone entre versions (même domaine github.io pour toutes).
+export const ACTIVE_EVENT = import.meta.env.VITE_EVENT || 'belgium';
 export const EVENT = EVENTS[ACTIVE_EVENT];
+if (!EVENT) throw new Error(`Événement inconnu : ${ACTIVE_EVENT} (attendu : ${Object.keys(EVENTS).join(', ')})`);
+export const VERSION_LABEL = import.meta.env.VITE_LABEL || '';
+export const STORAGE_NS = import.meta.env.VITE_STORAGE_NS || '';
 
 export const FESTIVAL_UTC_OFFSET_MIN = EVENT.utcOffsetMin;
 export const VENUE = EVENT.venue;
