@@ -120,6 +120,24 @@ with sync_playwright() as p:
     adri.click('[data-act=gohide]')
     expect(adri.locator('#gobanner .tban')).to_have_count(0)
 
+    # Position simulée (QA, ou ?sim=1) : depuis chez soi, on se place sur le site en touchant la carte
+    expect(eric.locator('.simbtn')).to_have_count(0)  # pas dans les versions normales
+    adri.goto(f'{BASE}?s={sid}&{MOCK}&sim=1')
+    adri.click('.simbtn')
+    expect(adri.locator('#simbanner')).to_have_text('Touche la carte pour te placer')
+    box = adri.locator('#map').bounding_box()
+    adri.mouse.click(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
+    expect(adri.locator('#simbanner')).to_contain_text('Position simulée')
+    adri.wait_for_timeout(500)
+    sim = adri.evaluate('window.__ff.S.myPos')
+    simpos = adri.evaluate('window.__ff.S.simPos')
+    assert abs(sim['lat'] - simpos['lat']) < 1e-9, (sim, simpos)
+    adri.reload()
+    expect(adri.locator('#simbanner')).to_contain_text('Position simulée')  # gardée après rechargement
+    adri.click('[data-act=simoff]')
+    expect(adri.locator('#simbanner')).to_be_hidden()
+
     assert not errors, errors
+    print('OK - position simulée (QA)')
     print('OK - bandeau, guidage groupe/ami/RDV, boussole, arrivée, alerte au bon ami')
     b.close()

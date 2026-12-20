@@ -520,6 +520,7 @@ function startApp() {
       <div class="mapbanner hidden" id="banner">${tr('banner_pin')}</div>
       <div class="netstate" id="net"></div>
       <button class="iconbtn mapbtn syncbtn" id="syncbtn" data-act="sync" aria-label="${tr('sync_aria')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.5 6.2M3 12a9 9 0 0 1 15.5-6.2"/><path d="M21 4v5h-5M3 20v-5h5"/></svg><span id="syncage"></span></button>
+      ${SIM ? `<button class="iconbtn simbtn" data-act="sim" aria-label="Simuler ma position">📍</button><div class="mapbanner simbanner hidden" id="simbanner"></div>` : ''}
       <button class="iconbtn mapbtn" data-act="center" aria-label="${tr('center_aria')}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
     </div>
     <div class="actions">
@@ -531,6 +532,7 @@ function startApp() {
   <div class="toasts" id="toasts"></div>
   <div id="sheet-root"></div>`;
   initMap();
+  if (SIM) setTimeout(renderSim, 0);
   renderTop(); renderTiles(); renderMarkers(); renderStatuses(); renderTBanner(); renderSosBanner(); renderHomeBanner(); renderGoBanner(); renderNet();
   renderSync();
   if (!('geolocation' in navigator)) { S.geoError = tr('geo_unavailable'); renderNet(); }
@@ -543,7 +545,7 @@ function startApp() {
     if (document.hidden) {
       presence(false);
       // GPS du guidage coupé en arrière-plan, relancé au retour.
-      if (S.guideWatch != null) { navigator.geolocation.clearWatch(S.guideWatch); S.guideWatch = null; }
+      if (S.guideWatch != null) { geo.clearWatch(S.guideWatch); S.guideWatch = null; }
     } else { sync(); if (S.guide) watchGuidePos(); }
   });
   addEventListener('pagehide', () => presence(false));
@@ -655,6 +657,7 @@ function initMap() {
     maxZoom: 19, attribution: '&copy; OpenStreetMap'
   }).addTo(S.map);
   S.map.on('click', (e) => {
+    if (S.simPlacing) { setSimPos({ lat: e.latlng.lat, lng: e.latlng.lng }); return; }
     if (isPlacing()) { S.newPin = { lat: e.latlng.lat, lng: e.latlng.lng }; renderNewPin(); }
   });
 }
@@ -808,7 +811,7 @@ function stopGuide(silent) {
   if (!S.guide) return;
   S.guide = null;
   clearInterval(S.guideTimer); S.guideTimer = null;
-  if (S.guideWatch != null) { navigator.geolocation.clearWatch(S.guideWatch); S.guideWatch = null; }
+  if (S.guideWatch != null) { geo.clearWatch(S.guideWatch); S.guideWatch = null; }
   stopCompass();
   if (S.guideLine) { S.guideLine.remove(); S.guideLine = null; }
   if (S.guideMk) { S.guideMk.remove(); S.guideMk = null; }
@@ -831,7 +834,7 @@ function guideTick() {
 
 function watchGuidePos() {
   if (!('geolocation' in navigator) || S.guideWatch != null) return;
-  S.guideWatch = navigator.geolocation.watchPosition((p) => {
+  S.guideWatch = geo.watchPosition((p) => {
     onPos(p);
     if (!S.lastSent || now() - S.lastSent.t >= GO.sendEveryMs) sendPos();
   }, onGeoErr, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
@@ -927,12 +930,45 @@ function renderGoBanner() {
     <span class="go">${tr('go_banner_btn')}</span></button><button class="tban-x" data-act="gohide" aria-label="${tr('go_hide')}">✕</button></div>`;
 }
 
+// ---------- Position simulée (QA seulement) ----------
+// Pour tester depuis chez soi : on touche la carte pour se placer sur le site du festival. La boussole reste la vraie.
+// Jamais dans les versions Summer / Thaïlande (sauf ?sim=1 dans l'adresse).
+const SIM = VERSION_LABEL === 'QA' || params.has('sim');
+S.simPos = SIM ? lsGet('ff:simpos') : null;
+const simWatches = new Map();
+let simN = 0;
+const simFix = () => ({ coords: { latitude: S.simPos.lat, longitude: S.simPos.lng, accuracy: 5 }, timestamp: Date.now() });
+const geo = {
+  // Un vrai relevé qui arrive après le passage en simulé est ignoré.
+  getCurrentPosition(ok, err, o) { if (S.simPos) setTimeout(() => ok(simFix()), 0); else navigator.geolocation.getCurrentPosition((p) => (S.simPos ? ok(simFix()) : ok(p)), err, o); },
+  watchPosition(ok, err, o) {
+    if (!S.simPos) return navigator.geolocation.watchPosition((p) => { if (!S.simPos) ok(p); }, err, o);
+    const id = 'sim' + (++simN); simWatches.set(id, ok); setTimeout(() => ok(simFix()), 0); return id;
+  },
+  clearWatch(id) { if (!simWatches.delete(id)) navigator.geolocation.clearWatch(id); }
+};
+function setSimPos(p) {
+  S.simPos = p; S.simPlacing = false;
+  lsSet('ff:simpos', p);
+  // Le guidage en cours repart sur la bonne source (simulée ou vrai GPS).
+  if (S.guideWatch != null) { geo.clearWatch(S.guideWatch); S.guideWatch = null; watchGuidePos(); }
+  if (p) { geo.getCurrentPosition((x) => { onPos(x); sendPos(); }); } else locateOnce();
+  renderSim();
+}
+function renderSim() {
+  const b = $('#simbanner'), btn = $('.simbtn'); if (!b) return;
+  btn.classList.toggle('on', !!S.simPos || !!S.simPlacing);
+  b.classList.toggle('hidden', !S.simPlacing && !S.simPos);
+  b.innerHTML = S.simPlacing ? 'Touche la carte pour te placer'
+    : S.simPos ? `Position simulée <button class="linkbtn" data-act="simoff" style="margin-left:8px;color:var(--text)">Vrai GPS</button>` : '';
+}
+
 // ---------- Position ----------
 // Position prise une seule fois (le GPS s'éteint ensuite), puis envoyée. Sans position : présence seule.
 function locateOnce() {
   return new Promise((done) => {
     if (!('geolocation' in navigator)) { presence(true); done(); return; }
-    navigator.geolocation.getCurrentPosition((p) => { onPos(p); sendPos(); done(); },
+    geo.getCurrentPosition((p) => { onPos(p); sendPos(); done(); },
       (err) => { onGeoErr(err); presence(true); done(); },
       { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
   });
@@ -1109,6 +1145,8 @@ document.addEventListener('click', (e) => {
     case 'share': shareInvite(); break;
     case 'copy': copyInvite(); break;
     case 'close': closeSheet(); break;
+    case 'sim': S.simPlacing = !S.simPlacing; renderSim(); break;
+    case 'simoff': setSimPos(null); break;
     case 'goto': startGuide({ kind: b.dataset.k || 'group', id: v }); break;
     case 'stopguide': stopGuide(); break;
     case 'gohide': lsSet('ff:gohide:' + S.sid, now()); renderGoBanner(); break;
