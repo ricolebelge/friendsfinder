@@ -102,7 +102,7 @@ const S = {
   members: {}, rdvs: {}, meta: {}, ready: { members: false, rdvs: false, meta: false }, server: {},
   startedAt: now(), started: false, sheet: null, newPin: null, delay: 30,
   myPos: null, lastSent: null, centered: false, geoError: null,
-  form: { name: 'TML Thaïlande', pseudo: '', color: null }, mk: {}, pk: {}, newMk: null, map: null
+  form: { name: 'TML Belgique', pseudo: '', color: null }, mk: {}, pk: {}, newMk: null, map: null
 };
 const root = $('#root');
 
@@ -243,7 +243,7 @@ function readForm() {
 }
 
 // Le code de création est la date du jour (ex. 05/12/2026, 05122026, 5-12-26, 2026-12-05).
-// On accepte la date du téléphone et celle de la veille ou du lendemain (décalage Belgique / Thaïlande).
+// On accepte la date du téléphone et celle de la veille ou du lendemain (décalage horaire selon le pays du téléphone).
 function todayCodes() {
   const out = new Set();
   for (const shift of [-1, 0, 1]) {

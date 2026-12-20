@@ -10,16 +10,19 @@ export const firebaseConfig = {
   appId: '1:864749067830:web:2ff9e9fb15920395e64297'
 };
 
-// Centre du site du festival : Wisdom Valley, Pattaya (Plus Code 7P43X22C+V93).
-// Heure du festival : Thaïlande, UTC+7 toute l'année (pas d'heure d'été).
+// Festival : Tomorrowland Belgique 2027, De Schorre à Boom, 16-18 et 23-25 juillet 2027.
+// (Avant : Tomorrowland Thaïlande, Wisdom Valley, 12.95214 / 101.02092, UTC+7.)
+// Heure du festival : Belgique en juillet = heure d'été, UTC+2.
 // Toutes les heures affichées et saisies le sont à l'heure du festival, même si un
-// téléphone est resté à l'heure de Belgique.
-export const FESTIVAL_UTC_OFFSET_MIN = 7 * 60;
+// téléphone est resté à l'heure d'un autre pays.
+export const FESTIVAL_UTC_OFFSET_MIN = 2 * 60;
 
-export const VENUE = { lat: 12.95214, lng: 101.02092, zoom: 16 };
+// Centre du domaine De Schorre (scène principale).
+export const VENUE = { lat: 51.0885, lng: 4.3825, zoom: 16 };
 
-// Zone préchargée pour l'usage hors réseau (environ 1,5 km autour du site).
-export const OFFLINE_BBOX = { south: 12.944, west: 101.012, north: 12.960, east: 101.030 };
+// Zone préchargée pour l'usage hors réseau : De Schorre et les alentours
+// (DreamVille, gare et parkings proches), environ 2 km autour du site.
+export const OFFLINE_BBOX = { south: 51.074, west: 4.360, north: 51.100, east: 4.405 };
 export const OFFLINE_ZOOMS = [15, 16, 17];
 
 export const RULES = {

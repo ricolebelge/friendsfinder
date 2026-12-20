@@ -9,7 +9,7 @@ MOCK = 'mock=ws://localhost:8787'
 OUT = os.path.join(os.path.dirname(__file__), 'out')
 os.makedirs(OUT, exist_ok=True)
 PHONE = dict(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True,
-             permissions=['geolocation'], locale='fr-BE', timezone_id='Asia/Bangkok')
+             permissions=['geolocation'], locale='fr-BE', timezone_id='Europe/Brussels')
 ok = []
 def step(name):
     ok.append(name); print('OK -', name, flush=True)
@@ -23,8 +23,8 @@ def sync(*pages):
 
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-    ce = browser.new_context(geolocation={'latitude': 12.9521, 'longitude': 101.0209}, **PHONE)
-    ct = browser.new_context(geolocation={'latitude': 12.9530, 'longitude': 101.0225}, **PHONE)
+    ce = browser.new_context(geolocation={'latitude': 51.0885, 'longitude': 4.3825}, **PHONE)
+    ct = browser.new_context(geolocation={'latitude': 51.0894, 'longitude': 4.3841}, **PHONE)
     # Tom a 15 % de batterie (Chrome Android donne la batterie, l'iPhone non)
     ct.add_init_script("navigator.getBattery = () => Promise.resolve({ level: 0.15, charging: false })")
     eric, tom = ce.new_page(), ct.new_page()
@@ -63,7 +63,7 @@ with sync_playwright() as p:
     # 2. Tom rejoint, la couleur d'Eric est grisée
     tom.goto(f'{BASE}?s={sid}&{MOCK}')
     expect(tom.locator('.join .sub').first).to_contain_text("Eric t'invite")
-    expect(tom.locator('.join h1')).to_have_text('TML Thaïlande')
+    expect(tom.locator('.join h1')).to_have_text('TML Belgique')
     expect(tom.locator('[data-v="#4EA8FF"]')).to_be_disabled()
     tom.fill('#f-pseudo', 'Tom')
     tom.click('[data-act=color][data-v="#FF6FB5"]')
@@ -193,7 +193,7 @@ with sync_playwright() as p:
     box = eric.locator('.sheet .placebox', has_text='Dépose taxi')
     expect(box).to_contain_text('Enregistré par Tom')
     href = box.locator('a').get_attribute('href')
-    assert 'destination=12.953' in href and 'travelmode=walking' in href, href
+    assert 'destination=51.089' in href and 'travelmode=walking' in href, href
     expect(eric.locator('.sheet .placebox', has_text='Parking')).to_contain_text('Pas encore enregistré')
     eric.screenshot(path=f'{OUT}/8b-taxi-parking.png')
     eric.click('.sheet [data-act=close]')

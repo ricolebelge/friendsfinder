@@ -6,7 +6,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
     for w, h in ((360, 640), (320, 568), (390, 844)):
         c = b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=True, has_touch=True,
-                          permissions=['geolocation'], geolocation={'latitude': 12.9521, 'longitude': 101.0209}, locale='fr-BE')
+                          permissions=['geolocation'], geolocation={'latitude': 51.0885, 'longitude': 4.3825}, locale='fr-BE')
         pg = c.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto('http://localhost:5173/?mock=ws://localhost:8787')
