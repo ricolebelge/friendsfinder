@@ -2,7 +2,7 @@ import 'leaflet/dist/leaflet.css';
 import './style.css';
 import L from 'leaflet';
 import { openStore } from './store.js';
-import { VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES, FESTIVAL_UTC_OFFSET_MIN } from './config.js';
+import { EVENT, VENUE, OFFLINE_BBOX, OFFLINE_ZOOMS, RULES, FESTIVAL_UTC_OFFSET_MIN } from './config.js';
 import { tr, trStatus, trDrink, LANG, LANGS, setLang, guide } from './i18n.js';
 
 // ---------- Constantes ----------
@@ -102,7 +102,7 @@ const S = {
   members: {}, rdvs: {}, meta: {}, ready: { members: false, rdvs: false, meta: false }, server: {},
   startedAt: now(), started: false, sheet: null, newPin: null, delay: 30,
   myPos: null, lastSent: null, centered: false, geoError: null,
-  form: { name: 'TML Summer', pseudo: '', color: null }, mk: {}, pk: {}, newMk: null, map: null
+  form: { name: EVENT.sessionName, pseudo: '', color: null }, mk: {}, pk: {}, newMk: null, map: null
 };
 const root = $('#root');
 

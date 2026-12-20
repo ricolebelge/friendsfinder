@@ -10,19 +10,36 @@ export const firebaseConfig = {
   appId: '1:864749067830:web:2ff9e9fb15920395e64297'
 };
 
-// Festival : Tomorrowland Belgique 2027, De Schorre à Boom, 16-18 et 23-25 juillet 2027.
-// (Avant : Tomorrowland Thaïlande, Wisdom Valley, 12.95214 / 101.02092, UTC+7.)
-// Heure du festival : Belgique en juillet = heure d'été, UTC+2.
-// Toutes les heures affichées et saisies le sont à l'heure du festival, même si un
-// téléphone est resté à l'heure d'un autre pays.
-export const FESTIVAL_UTC_OFFSET_MIN = 2 * 60;
+// Événements : chaque festival garde sa configuration pour les prochaines éditions.
+// Pour changer d'événement, il suffit de changer ACTIVE_EVENT.
+// Toutes les heures affichées et saisies le sont à l'heure du festival (utcOffsetMin),
+// même si un téléphone est resté à l'heure d'un autre pays.
+export const EVENTS = {
+  // Tomorrowland Thaïlande, Wisdom Valley, Pattaya (Plus Code 7P43X22C+V93), 11-13 décembre 2026.
+  // Thaïlande : UTC+7 toute l'année. Zone hors ligne : environ 1,5 km autour du site.
+  thailand: {
+    sessionName: 'TML Thaïlande',
+    utcOffsetMin: 7 * 60,
+    venue: { lat: 12.95214, lng: 101.02092, zoom: 16 },
+    offlineBbox: { south: 12.944, west: 101.012, north: 12.960, east: 101.030 }
+  },
+  // Tomorrowland Belgique (TML Summer), De Schorre à Boom, 16-18 et 23-25 juillet 2027.
+  // Belgique en juillet = heure d'été, UTC+2. Zone hors ligne : de Boom et sa gare jusqu'à
+  // Reet, Bosstraat, Terhagen et De Hoek (zone montrée par Eric).
+  belgium: {
+    sessionName: 'TML Summer',
+    utcOffsetMin: 2 * 60,
+    venue: { lat: 51.0885, lng: 4.3825, zoom: 16 },
+    offlineBbox: { south: 51.074, west: 4.360, north: 51.106, east: 4.420 }
+  }
+};
 
-// Centre du domaine De Schorre (scène principale).
-export const VENUE = { lat: 51.0885, lng: 4.3825, zoom: 16 };
+export const ACTIVE_EVENT = 'belgium';
+export const EVENT = EVENTS[ACTIVE_EVENT];
 
-// Zone préchargée pour l'usage hors réseau : De Schorre et les alentours
-// jusqu'à Reet, Bosstraat, Terhagen et De Hoek (zone montrée par Eric), plus Boom et sa gare.
-export const OFFLINE_BBOX = { south: 51.074, west: 4.360, north: 51.106, east: 4.420 };
+export const FESTIVAL_UTC_OFFSET_MIN = EVENT.utcOffsetMin;
+export const VENUE = EVENT.venue;
+export const OFFLINE_BBOX = EVENT.offlineBbox;
 export const OFFLINE_ZOOMS = [15, 16, 17];
 
 export const RULES = {
